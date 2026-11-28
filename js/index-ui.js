@@ -717,7 +717,9 @@ export function initIndexUi({ viewer, onOpenChange = () => {}, copyLink = () => 
     if (link.hymn) {
       const h = hymnFor(entries(), link.hymn);
       if (!h) {
-        toast(`Hymn ${link.hymn} isn’t in the index yet. Add it from Index.`, 3200);
+        // Its number, without the title Find lines keeps with it.
+        const n = (/^\d+[a-z]?(?=\s|$)/i.exec(String(link.hymn).trim()) || [link.hymn])[0];
+        toast(`Hymn ${n} isn’t in the index yet. Add it from Index.`, 3200);
         return;
       }
       viewer.goTo(h.index, h.y);

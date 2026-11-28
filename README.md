@@ -86,7 +86,7 @@ the part showing is drawn again sharp.
   out. A pinch that barely magnifies goes back on its own.
 - You can write and erase on the magnified music as usual. Typed notes show
   to read; the Text tool puts the music back to normal to edit them. Tap
-  areas don't show while it's magnified, but still work.
+  areas work and show as usual.
 - It's separate from the − / + zoom, which sets how wide the pages are and is
   remembered for each score.
 
@@ -143,7 +143,9 @@ including scanned ones.
   whole line as printed, works too: a title in the index finds its hymn
   even when the commas differ. Tapping that line while
   reading then goes to the hymn, and a **Back** button shows for a few
-  seconds to return to the index. Tap an area while drawing to change or
+  seconds to return to the index. A line with a tap area shows its print in
+  blue (light blue in night mode); the paper around it stays as it is.
+  While drawing tap areas, they show as boxes. Tap an area while drawing to change or
   delete it. ‹ › go through the pages while drawing.
 - **Find lines** (in *Tap areas*) makes a tap area for every line of the
   printed index at once: give the index's pages, and it reads them (see
