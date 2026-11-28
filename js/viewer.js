@@ -89,7 +89,7 @@ export class Viewer extends EventTarget {
     this.marks = new Marks(this);
     this.texts = new TextNotes(this);
     this.closeUp = new CloseUp(this); // after Ink: two fingers writing with a finger go to Ink first
-    this.inputBlocked = false; // tap areas are being drawn (js/index-ui.js)
+    this.blocked = false;
 
     this.scroller.addEventListener('scroll', () => this.#onScroll(), { passive: true });
     // Dragging the page takes over from a running page-turn animation (the
@@ -105,6 +105,17 @@ export class Viewer extends EventTarget {
 
   get isOpen() {
     return this.pages.length > 0;
+  }
+
+  // Tap areas are being drawn (js/index-ui.js): the music is for that only,
+  // and shows as it is.
+  get inputBlocked() {
+    return this.blocked;
+  }
+
+  set inputBlocked(on) {
+    this.blocked = !!on;
+    if (on) this.closeUp.reset();
   }
 
   async open({ key, segments }) {
@@ -615,17 +626,20 @@ export class Viewer extends EventTarget {
     s.left = left + 'px';
     s.width = p.cssW + 'px';
     s.height = p.cssH + 'px';
-    // Markings are drawn on the whole page, cropped and turned as the page is.
-    const k = p.cssW / p.w;
-    if (p.view) {
-      const m = pageToShown(p.view, p.pw, p.ph);
-      p.inkBox = { width: p.pw * k, height: p.ph * k, transform: `matrix(${m[0]}, ${m[1]}, ${m[2]}, ${m[3]}, ${m[4] * k}, ${m[5] * k})` };
-    } else {
-      p.inkBox = { width: p.cssW, height: p.cssH, transform: '' };
-    }
+    p.inkBox = this.inkBoxAt(p);
     for (const svg of p.el.querySelectorAll('svg.ink')) placeLayer(svg, p);
     this.marks.place(p);
     this.texts.place(p);
+  }
+
+  // Where markings are drawn on page p: on the whole page, cropped and turned
+  // as the page is, at s times its size on the screen. { width, height,
+  // transform } in CSS px, from the page's top left.
+  inkBoxAt(p, s = 1) {
+    const k = (p.cssW / p.w) * s;
+    if (!p.view) return { width: p.cssW * s, height: p.cssH * s, transform: '' };
+    const m = pageToShown(p.view, p.pw, p.ph);
+    return { width: p.pw * k, height: p.ph * k, transform: `matrix(${m[0]}, ${m[1]}, ${m[2]}, ${m[3]}, ${m[4] * k}, ${m[5] * k})` };
   }
 
   #indexAt(y) {

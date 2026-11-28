@@ -78,7 +78,10 @@ export class Ink extends EventTarget {
   }
 
   #redrawShown() {
-    for (const p of this.pages) if (p.ink) drawAll(p.ink, this.store.strokes(p.fileId, p.num), night());
+    for (const p of this.pages) {
+      if (p.ink) drawAll(p.ink, this.store.strokes(p.fileId, p.num), night());
+      this.viewer.closeUp.inkChanged(p);
+    }
   }
 
   // ---- State the viewer and the tools ask about ----
@@ -200,6 +203,7 @@ export class Ink extends EventTarget {
       else if (p.ink && op.fresh) {
         for (const s of op.strokes) p.ink[s.tool === 'hl' ? 'hl' : 'pen'].appendChild(strokeEl(s, night()));
       } else if (p.ink) drawAll(p.ink, strokes, night());
+      this.viewer.closeUp.inkChanged(p); // magnified, the markings show on its sheet
     }
     this.dispatchEvent(new Event('state'));
   }
@@ -343,7 +347,8 @@ export class Ink extends EventTarget {
     this.dispatchEvent(new Event('inkstart'));
     if (a.erase) return;
     a.look = this.look();
-    a.live = liveLayer(a.page);
+    // Magnified, the stroke shows on the close look's sheet (js/close-up.js).
+    a.live = this.viewer.closeUp.liveLayer(a.page) || liveLayer(a.page);
     if (a.look.tool === 'hl') a.live.classList.add('is-hl');
     a.el = strokeEl({ ...a.look, pts: a.pts }, night());
     a.live.appendChild(a.el);
@@ -399,6 +404,7 @@ export class Ink extends EventTarget {
     for (const s of strokesToErase(strokes, x0, y0, x, y, ERASER_REACH)) {
       a.ids.add(s.id);
       if (a.page.ink) removeStrokeEl(a.page.ink, s.id);
+      this.viewer.closeUp.eraseStroke(a.page, s.id);
     }
   }
 
@@ -414,7 +420,10 @@ export class Ink extends EventTarget {
     this.settleUntil = performance.now() + SETTLE_MS;
     if (a.erase) {
       if (keep && a.ids.size) this.store.erase(a.page.fileId, a.page.num, [...a.ids]);
-      else if (a.page.ink) drawAll(a.page.ink, this.store.strokes(a.page.fileId, a.page.num), night());
+      else {
+        if (a.page.ink) drawAll(a.page.ink, this.store.strokes(a.page.fileId, a.page.num), night());
+        this.viewer.closeUp.inkChanged(a.page);
+      }
     } else if (keep && a.started) {
       this.store.add(a.page.fileId, a.page.num, { id: newStrokeId(), at: Date.now(), ...a.look, pts: simplify(a.pts, SIMPLIFY) });
     }
