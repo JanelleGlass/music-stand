@@ -162,7 +162,7 @@ button { -webkit-user-select: none; user-select: none; touch-action: manipulatio
 
 /* ---------- Viewer ---------- */
 
-#viewer { background: var(--stage); color: var(--bar-text); }
+#viewer { background: var(--stage); color: var(--bar-text); overflow: hidden; }
 
 .scroller {
   position: absolute; left: 0; right: 0; bottom: 0; top: env(safe-area-inset-top);
@@ -172,6 +172,13 @@ button { -webkit-user-select: none; user-select: none; touch-action: manipulatio
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 .pages { position: relative; min-height: 100%; }
+
+/* A close look (js/close-up.js): the scroller magnified, moved by a finger, not scrolled. */
+.scroller { transform-origin: 0 0; }
+#viewer.close-up .scroller { touch-action: none; }
+.scroller.close-up-easing { transition: transform 0.2s ease; }
+.page canvas.closeup { position: absolute; display: block; pointer-events: none; }
+.night .page canvas.closeup { filter: invert(1) hue-rotate(180deg); }
 
 .page {
   position: absolute; overflow: hidden;

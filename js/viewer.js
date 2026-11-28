@@ -10,6 +10,9 @@
 // music can't be scrolled freely then: a turn jumps one slot, and copies of
 // the pages turn over it like a book's (js/flip.js). A sideways drag turns
 // the page under the finger.
+//
+// Either way, a pinch takes a close look (js/close-up.js), back to normal at
+// the next page turn or jump.
 import { openPdf, isCancel } from './pdfdoc.js';
 import { getFile, getFileBlob, getPosition, savePosition, getSettings, libraryEdited, checkDamaged } from './data.js';
 import { Ink } from './ink.js';
@@ -17,6 +20,7 @@ import { Marks } from './marks.js';
 import { TextNotes } from './text-notes.js';
 import { fitPage, pageAt, swipeTurn, flipProgress, flipCompletes } from './paging.js';
 import { Flip } from './flip.js';
+import { CloseUp } from './close-up.js';
 import { fractionOf, scrollFor } from './scrub.js';
 import { shownBox, pageToShown, isPlain, normView, turnAbout } from './page-view.js';
 import { loadViews } from './views-store.js';
@@ -84,6 +88,7 @@ export class Viewer extends EventTarget {
     this.ink = new Ink(this);
     this.marks = new Marks(this);
     this.texts = new TextNotes(this);
+    this.closeUp = new CloseUp(this); // after Ink: two fingers writing with a finger go to Ink first
     this.inputBlocked = false; // tap areas are being drawn (js/index-ui.js)
 
     this.scroller.addEventListener('scroll', () => this.#onScroll(), { passive: true });
@@ -152,6 +157,7 @@ export class Viewer extends EventTarget {
   setPaged(on) {
     on = !!on;
     if (on === this.paged) return;
+    this.closeUp.reset();
     this.ink.commit();
     this.finishAnimation();
     this.drag = null;
@@ -170,6 +176,7 @@ export class Viewer extends EventTarget {
   // the page that's showing.
   setViews(views) {
     if (!this.pages.length || !views.size) return;
+    this.closeUp.reset();
     this.ink.commit();
     this.finishAnimation();
     const idx = Math.max(0, this.currentIndex);
@@ -210,6 +217,7 @@ export class Viewer extends EventTarget {
 
   close() {
     this.#savePositionNow();
+    this.closeUp.reset();
     this.cancelAnimation();
     this.texts.close();
     this.ink.close();
@@ -236,6 +244,7 @@ export class Viewer extends EventTarget {
   // dir: +1 forward, -1 back. Returns false at the start/end of the music.
   turn(dir) {
     if (!this.pages.length) return false;
+    this.closeUp.reset();
     const s = getSettings();
     if (this.paged) {
       // Turns that come while a page is turning wait for it, so two quick
@@ -272,6 +281,7 @@ export class Viewer extends EventTarget {
   // the page.
   goTo(index, y = 0) {
     if (!this.pages.length) return;
+    this.closeUp.reset();
     this.cancelAnimation();
     this.scroller.scrollTop = this.#scrollFor(index, y);
   }
@@ -343,6 +353,7 @@ export class Viewer extends EventTarget {
   // page at a time, it lands on a page.
   jumpTo(f) {
     if (!this.pages.length) return;
+    this.closeUp.reset();
     this.finishAnimation();
     const sc = this.scroller;
     sc.scrollTop = scrollFor(f, sc.scrollHeight - sc.clientHeight, this.paged ? this.slot : 0);
@@ -468,8 +479,14 @@ export class Viewer extends EventTarget {
   // a page when they let go.
 
   dragStart(y) {
+    if (this.closeUp.holds) return; // two fingers move the close look instead
     if (!this.paged) this.cancelAnimation();
     this.drag = { y0: y, lastY: y };
+  }
+
+  // The two fingers turned out to pinch (js/close-up.js): no scroll, no turn.
+  dragCancel() {
+    this.drag = null;
   }
 
   dragMove(y) {
@@ -490,6 +507,7 @@ export class Viewer extends EventTarget {
   // A mouse wheel or trackpad, one page at a time: one page per push, however
   // long the trackpad keeps gliding.
   #onWheel(e) {
+    if (!e.ctrlKey) this.closeUp.reset();
     if (!this.paged) {
       this.cancelAnimation();
       return;
@@ -534,6 +552,7 @@ export class Viewer extends EventTarget {
   // Zoom is for scrolling; one page at a time, pages fit the screen.
   setZoom(z) {
     if (!this.pages.length || z === this.zoom || this.paged) return;
+    this.closeUp.reset();
     this.ink.commit();
     const [idx, frac] = this.#topPosition();
     this.zoom = z;
@@ -637,6 +656,7 @@ export class Viewer extends EventTarget {
 
   #onResize() {
     if (!this.pages.length) return;
+    this.closeUp.reset();
     // One page at a time, the pages also fit the screen's height.
     if (this.scroller.clientWidth !== this.layoutWidth || (this.paged && this.scroller.clientHeight !== this.layoutHeight)) {
       this.ink.commit();
@@ -871,6 +891,54 @@ export class Viewer extends EventTarget {
     }
   }
 
+  // How far down the screen (0 to 1) clientY is, as the screen is without a
+  // close look: tapping the top or bottom third turns a page.
+  tapFraction(clientY) {
+    const r = this.root.getBoundingClientRect();
+    return (clientY - r.top - this.scroller.offsetTop) / this.scroller.offsetHeight;
+  }
+
+  // Part `on` of page p ({ x, y, w, h }: CSS px of the page as laid out),
+  // drawn k canvas px per CSS px, for a close look (js/close-up.js). A
+  // canvas, or null if the score changed meanwhile.
+  async drawPart(p, on, k) {
+    const gen = this.openGen;
+    const doc = await this.#doc(p.fileId);
+    const page = await doc.getPage(p.num);
+    if (gen !== this.openGen || !p.el) return null;
+    let n = k;
+    const px = on.w * n * (on.h * n);
+    if (px > MAX_PIXELS) n *= Math.sqrt(MAX_PIXELS / px);
+    const scale = (p.cssW / p.w) * n; // canvas px per PDF unit
+    const ox = on.x * n;
+    const oy = on.y * n;
+    // As #render draws the whole page, moved so the part starts at the corner.
+    const box = shownBox(p.view, p.pw, p.ph);
+    const rot = p.view ? p.view.rot : 0;
+    const vp = page.getViewport({ scale, rotation: (page.rotate + rot) % 360, offsetX: -box.x * scale - ox, offsetY: -box.y * scale - oy });
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(on.w * n));
+    c.height = Math.max(1, Math.round(on.h * n));
+    let transform = null;
+    if (p.view && p.view.tilt) {
+      const flat = pageToShown({ rot, crop: p.view.crop }, p.pw, p.ph);
+      const cx = (flat[0] * p.pw / 2 + flat[2] * p.ph / 2 + flat[4]) * scale;
+      const cy = (flat[1] * p.pw / 2 + flat[3] * p.ph / 2 + flat[5]) * scale;
+      transform = turnAbout(p.view.tilt, cx - ox, cy - oy);
+    }
+    try {
+      await page.render({ canvasContext: c.getContext('2d', { alpha: false }), viewport: vp, transform }).promise;
+    } catch (e) {
+      freeCanvas(c);
+      throw e;
+    }
+    if (gen !== this.openGen) {
+      freeCanvas(c);
+      return null;
+    }
+    return c;
+  }
+
   // ---- Taps and swipes ----
 
   // Taps, and one page at a time also swipes: sideways the page turns under
@@ -892,6 +960,12 @@ export class Viewer extends EventTarget {
     });
     sc.addEventListener('pointermove', (e) => {
       if (!g || g.id !== e.pointerId || !this.paged) return;
+      // A close look: the finger moves the magnified music (js/close-up.js).
+      if (this.closeUp.holds) {
+        if (g.flip) this.#letGo(g.flip, 0, true);
+        g.flip = null;
+        return;
+      }
       if (this.ink.busy || this.ink.penDown) {
         if (g.flip) this.#letGo(g.flip, 0, true);
         g = null;
@@ -918,6 +992,11 @@ export class Viewer extends EventTarget {
       const t = g;
       g = null;
       if (!t || t.id !== e.pointerId) return;
+      // Two fingers came down meanwhile: a pinch, not a tap or a swipe.
+      if (this.closeUp.multiAt >= t.t) {
+        if (t.flip) this.#letGo(t.flip, 0, true);
+        return;
+      }
       if (t.flip) {
         const now = performance.now();
         const recent = t.samples.filter((s) => now - s.t <= VELOCITY_MS);
@@ -933,8 +1012,7 @@ export class Viewer extends EventTarget {
         return;
       }
       if (!t.tap || performance.now() - t.t > 400 || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 12) return;
-      const r = sc.getBoundingClientRect();
-      this.dispatchEvent(new CustomEvent('tap', { detail: { fy: (e.clientY - r.top) / r.height, x: e.clientX, y: e.clientY } }));
+      this.dispatchEvent(new CustomEvent('tap', { detail: { fy: this.tapFraction(e.clientY), x: e.clientX, y: e.clientY } }));
     });
     sc.addEventListener('pointercancel', (e) => {
       if (g && g.id === e.pointerId && g.flip) this.#letGo(g.flip, 0, true);

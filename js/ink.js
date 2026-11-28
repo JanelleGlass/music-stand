@@ -385,8 +385,7 @@ export class Ink extends EventTarget {
         Math.hypot(e.clientX - a.downX, e.clientY - a.downY) <= 12;
       this.#endStroke(false);
       if (tap) {
-        const r = this.scroller.getBoundingClientRect();
-        this.viewer.dispatchEvent(new CustomEvent('tap', { detail: { fy: (e.clientY - r.top) / r.height, x: e.clientX, y: e.clientY } }));
+        this.viewer.dispatchEvent(new CustomEvent('tap', { detail: { fy: this.viewer.tapFraction(e.clientY), x: e.clientX, y: e.clientY } }));
       }
       return;
     }
