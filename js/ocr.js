@@ -118,6 +118,21 @@ export async function readPageNumbers(viewer, index, { second = false, ...option
   }
 }
 
+// The words on page index of the open score with their boxes, for making
+// tap areas on a printed index (js/index-lines.js): { words, w, h } (px of
+// the page as read, turned and straightened as it shows: readingView).
+// sparse: read for scattered text instead (a second look, which finds some
+// numbers the first misses).
+export async function readPageWords(viewer, index, { sparse = false, ...options } = {}) {
+  const canvas = await pageCanvas(viewer, index);
+  try {
+    const data = await recognize(canvas, { ...options, mode: sparse ? 'sparse' : 'layout', words: true });
+    return { words: parseTsv(data.tsv), w: canvas.width, h: canvas.height };
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+}
+
 // ---- What pages say, kept on this device ----
 
 const textKey = (fileId, num) => `ocr:${fileId}:${num}`;

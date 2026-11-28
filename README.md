@@ -145,6 +145,15 @@ including scanned ones.
   reading then goes to the hymn, and a **Back** button shows for a few
   seconds to return to the index. Tap an area while drawing to change or
   delete it. ‹ › go through the pages while drawing.
+- **Find lines** (in *Tap areas*) makes a tap area for every line of the
+  printed index at once: give the index's pages, and it reads them (see
+  *Reading scanned pages* below) and puts a tap area over each line ending
+  in a hymn number, in one column or two, going to that hymn. Each one goes
+  by the line's number and title together, so if a number was misread, the
+  title still finds the hymn when your index has titles. Lines that already
+  have a tap area keep theirs. Afterwards it says which numbers aren't hymns
+  in the index (likely misread: tap the area to check or change it) and how
+  many lines' numbers couldn't be read (drag across those by hand).
 
 The index is kept with the score's markings: it syncs through Google Drive
 and goes into backups the same way.
@@ -476,6 +485,7 @@ js/marks.js                  the open score's index marks: saving, tap-area laye
 js/index-logic.js            index rules: search, ordering, scroll bar labels, pasted lists, page words (unit tested)
 js/ocr.js                    text recognition of scanned pages (Tesseract.js), and the text and numbers kept per page
 js/hymn-find.js              finding where hymns start from the numbers on the pages (unit tested)
+js/index-lines.js            the lines of a printed index, for tap areas (unit tested)
 js/page-view.js              page adjustments: crop, turn and straighten geometry, finding the music and the staff lines' angle (unit tested)
 js/adjust-ui.js              the Adjust pages screen
 js/views-store.js            saving page adjustments, with the page's markings

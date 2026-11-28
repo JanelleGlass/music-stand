@@ -25,8 +25,8 @@ const ABOVE = 0.015; // of the page above its number a hymn starting lower down 
 const ZONE = 0.1; // width of the strips across the page the numbers' places are counted in
 const SAME_Y = 0.03; // places on a page this close are the same
 
-// The words of a page as Tesseract's TSV has them: [{ text, x0, y0, x1, y1 }]
-// (px).
+// The words of a page as Tesseract's TSV has them: [{ text, x0, y0, x1, y1,
+// line }] (px; line: "block.paragraph.line", which line it's on).
 export function parseTsv(tsv) {
   const out = [];
   for (const line of String(tsv || '').split('\n')) {
@@ -34,7 +34,7 @@ export function parseTsv(tsv) {
     if (c[0] !== '5' || c.length < 12) continue;
     const text = c.slice(11).join('\t').trim();
     const [x, y, w, h] = c.slice(6, 10).map(Number);
-    if (text && [x, y, w, h].every(Number.isFinite)) out.push({ text, x0: x, y0: y, x1: x + w, y1: y + h });
+    if (text && [x, y, w, h].every(Number.isFinite)) out.push({ text, x0: x, y0: y, x1: x + w, y1: y + h, line: `${c[2]}.${c[3]}.${c[4]}` });
   }
   return out;
 }
