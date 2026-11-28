@@ -38,6 +38,7 @@ never recorded or sent anywhere. See [privacy.html](privacy.html).
   reading if iPadOS closes the app in the background.
 - Zoom (50 to 100% of the screen width, while scrolling), night mode (light
   notes on dark pages), and keep-screen-awake.
+- **Pinch for a close look**, scrolling or one page at a time (see below).
 - **Backup**: Settings › Backup › Export creates one `.zip` with all PDFs and
   data (save it to Files or iCloud Drive). The zip is a normal archive; you can
   open it on a computer to get your PDFs back. Importing offers two choices:
@@ -71,6 +72,21 @@ icon shows which one is on), and the score stays on the page you're reading.
 - In landscape, one at a time shows the page full height with the stage on
   either side. Zoom is for scrolling, so its buttons hide in this mode.
 - With *Write with a finger* on, a two-finger swipe turns the page.
+
+## A close look: pinch to zoom
+
+Pinch with two fingers to magnify the music on the screen, up to 4 times,
+around your fingers; move the fingers together to move it. Once they stop,
+the part showing is drawn again sharp.
+
+- While it's magnified, a finger moves the music around (with *Write with a
+  finger* on, one finger writes, so two move it). Swipes don't turn pages,
+  but taps, winks, the pedal and the keys still do.
+- Any page turn or jump puts it back to normal, and so does pinching back
+  out. A pinch that barely magnifies goes back on its own.
+- Markings, typed notes and tap areas work as usual on the magnified music.
+- It's separate from the − / + zoom, which sets how wide the pages are and is
+  remembered for each score.
 
 ## Scroll bar
 
@@ -452,6 +468,7 @@ js/links.js                  links: reading them, finding the score and the piec
 js/viewer.js                 PDF viewer: scrolling or one page at a time (lazy rendering, animated turns, swipes)
 js/paging.js                 one page at a time: page fitting, swipes, how far a page has turned (unit tested)
 js/scrubber.js, js/scrub.js  the scroll bar down the right edge (its arithmetic is unit tested)
+js/close-up.js, js/pinch.js  pinching for a close look (its arithmetic is unit tested)
 js/index-ui.js               the Index panel, and drawing tap areas on a printed index
 js/marks.js                  the open score's index marks: saving, tap-area layers
 js/index-logic.js            index rules: search, ordering, scroll bar labels, pasted lists, page words (unit tested)
