@@ -84,7 +84,9 @@ the part showing is drawn again sharp.
   but taps, winks, the pedal and the keys still do.
 - Any page turn or jump puts it back to normal, and so does pinching back
   out. A pinch that barely magnifies goes back on its own.
-- Markings, typed notes and tap areas work as usual on the magnified music.
+- You can write and erase on the magnified music as usual. Typed notes show
+  to read; the Text tool puts the music back to normal to edit them. Tap
+  areas don't show while it's magnified, but still work.
 - It's separate from the − / + zoom, which sets how wide the pages are and is
   remembered for each score.
 

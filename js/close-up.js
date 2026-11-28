@@ -7,9 +7,20 @@
 // magnification. The arithmetic is in js/pinch.js.
 //
 // It's a CSS transform of the scroller, so the music keeps its layout and
-// its place: markings, typed notes and tap areas find their spot from the
+// its place: writing, typed notes and tap areas find their spot from the
 // page's box on the screen, which the transform moves with them.
+//
+// But not the markings themselves. Safari draws each page's markings (and
+// its typed notes and tap areas) as a picture of the whole page, made again
+// at the magnified size: at 4 times, over 200 MB each, and one more for each
+// stroke being written, which soon froze the app. So while magnified those
+// hide, and the markings of the pages showing are drawn on one sheet over
+// the music, the size of the screen at any magnification (typed notes as a
+// copy to read, tap areas not at all). The stroke being written goes there
+// too (js/ink.js asks liveLayer). The Text tool puts it back to normal.
 import { NONE, pinchTo, panBy, settle, shownPart, overlap, twoFingers } from './pinch.js';
+import { PAGE_W, makeLayers, liveLayer, drawAll, removeStrokeEl, placeLayer } from './ink-draw.js';
+import { getSettings } from './data.js';
 
 const DECIDE = 0.08; // writing with a finger: fingers spreading or closing this much (a share) pinch, rather than scroll
 const SHARP_MS = 180; // after the fingers stop, the part showing is drawn sharp
@@ -28,6 +39,15 @@ export class CloseUp {
     this.sharpTimer = 0;
     this.sharpGen = 0;
     this.easeTimer = 0;
+    this.sharpFor = ''; // the view the sharp drawings are for
+    // The sheet the markings show on while magnified: page index → { box, at, layers }.
+    this.sheet = document.createElement('div');
+    this.sheet.className = 'closeup-sheet';
+    this.sheet.setAttribute('aria-hidden', 'true');
+    viewer.scroller.after(this.sheet);
+    this.onSheet = new Map();
+    // The Text tool edits the notes themselves, which hide while magnified.
+    viewer.ink.addEventListener('state', () => { if (viewer.ink.texting) this.reset(); });
     const sc = this.sc;
     sc.addEventListener('touchstart', (e) => this.#start(e), { passive: false });
     sc.addEventListener('touchmove', (e) => this.#move(e), { passive: false });
@@ -77,10 +97,11 @@ export class CloseUp {
     return { x: t.clientX - b.left, y: t.clientY - b.top };
   }
 
-  // Not now: nothing open, tap areas being drawn, or the Pencil writing.
+  // Not now: nothing open, tap areas being drawn, the Text tool, or the
+  // Pencil writing (a hand resting on the glass doesn't move the music).
   #blocked() {
     const v = this.viewer;
-    return !v.pages.length || v.inputBlocked || v.ink.penDown || !!(v.ink.active && v.ink.active.pointerType === 'pen');
+    return !v.pages.length || v.inputBlocked || v.ink.texting || v.ink.penDown || !!(v.ink.active && v.ink.active.pointerType === 'pen');
   }
 
   #start(e) {
@@ -119,6 +140,10 @@ export class CloseUp {
   }
 
   #move(e) {
+    if (this.#blocked()) {
+      this.pan = null;
+      return;
+    }
     const p = this.pinch;
     const fingers = this.#fingers(e);
     if (p) {
@@ -179,6 +204,99 @@ export class CloseUp {
     const on = v.s > 1;
     this.sc.style.transform = on ? `translate(${v.x}px, ${v.y}px) scale(${v.s})` : '';
     this.viewer.root.classList.toggle('close-up', on);
+    this.#placeSheet();
+  }
+
+  // ---- The sheet the markings show on while magnified ----
+
+  // The pages showing, each where it shows now, magnified.
+  #placeSheet() {
+    if (!this.active) {
+      this.sheet.replaceChildren();
+      this.onSheet.clear();
+      return;
+    }
+    const { s } = this.v;
+    const b = this.#box();
+    const part = shownPart(this.v, b.W, b.H);
+    const seen = { x: part.x + this.sc.scrollLeft, y: part.y + this.sc.scrollTop, w: part.w, h: part.h };
+    const showing = new Set();
+    this.viewer.pages.forEach((p, i) => {
+      if (!p.el || p.top > seen.y + seen.h || p.top + p.cssH < seen.y) return;
+      const left = parseFloat(p.el.style.left) || 0;
+      if (!overlap(seen, { x: left, y: p.top, w: p.cssW, h: p.cssH })) return;
+      showing.add(i);
+      let o = this.onSheet.get(i);
+      if (!o) {
+        o = this.#sheetPage(p);
+        this.onSheet.set(i, o);
+      }
+      Object.assign(o.box.style, {
+        left: `${this.v.x + s * (left - this.sc.scrollLeft)}px`,
+        top: `${this.v.y + s * (p.top - this.sc.scrollTop)}px`,
+        width: `${p.cssW * s}px`,
+        height: `${p.cssH * s}px`,
+      });
+      if (o.s !== s) this.#sizeSheetPage(o, p);
+    });
+    for (const [i, o] of this.onSheet) {
+      if (!showing.has(i)) {
+        o.box.remove();
+        this.onSheet.delete(i);
+      }
+    }
+  }
+
+  // Page p on the sheet: its markings, and a copy of its typed notes.
+  #sheetPage(p) {
+    const box = document.createElement('div');
+    box.className = 'cu-page';
+    this.sheet.appendChild(box);
+    // Laid out as the page's own layers are (js/ink-draw.js), magnified.
+    const at = { pw: p.pw, ph: p.ph, el: box, inkBox: null };
+    const o = { box, at, layers: null, notes: null, s: 0 };
+    this.#sizeSheetPage(o, p);
+    o.layers = makeLayers(at);
+    drawAll(o.layers, this.viewer.ink.store.strokes(p.fileId, p.num), night());
+    if (p.texts && p.texts.childElementCount) {
+      o.notes = p.texts.cloneNode(true);
+      box.appendChild(o.notes);
+      this.#sizeSheetPage(o, p);
+    }
+    return o;
+  }
+
+  #sizeSheetPage(o, p) {
+    o.s = this.v.s;
+    o.at.inkBox = this.viewer.inkBoxAt(p, o.s);
+    for (const svg of o.box.querySelectorAll('svg.ink')) placeLayer(svg, o.at);
+    if (o.notes) {
+      placeLayer(o.notes, o.at);
+      o.notes.style.setProperty('--u', `${o.at.inkBox.width / PAGE_W}px`);
+    }
+  }
+
+  #sheetPageOf(p) {
+    return this.active && p && p.el ? this.onSheet.get(+p.el.dataset.index) || null : null;
+  }
+
+  // From js/ink.js. The layer the stroke being written on page p shows in
+  // while magnified (null: the page's own).
+  liveLayer(p) {
+    const o = this.#sheetPageOf(p);
+    return o ? liveLayer(o.at) : null;
+  }
+
+  // Page p's strokes changed.
+  inkChanged(p) {
+    const o = this.#sheetPageOf(p);
+    if (o) drawAll(o.layers, this.viewer.ink.store.strokes(p.fileId, p.num), night());
+  }
+
+  // A stroke on page p is being erased.
+  eraseStroke(p, id) {
+    const o = this.#sheetPageOf(p);
+    if (o) removeStrokeEl(o.layers, id);
   }
 
   // ---- Drawing the part showing sharp ----
@@ -189,10 +307,18 @@ export class CloseUp {
   }
 
   // The part of each page that shows, drawn for the magnification over the
-  // page as it's drawn for the screen.
+  // page as it's drawn for the screen. Not while a stroke is being written,
+  // and not again for the same view.
   async #sharpen() {
-    const gen = ++this.sharpGen;
     const viewer = this.viewer;
+    if (!this.active) return;
+    if (viewer.ink.drawing) {
+      this.#sharpSoon();
+      return;
+    }
+    const key = `${this.v.s} ${this.v.x} ${this.v.y} ${this.sc.scrollTop}`;
+    if (key === this.sharpFor && this.parts.length) return;
+    const gen = ++this.sharpGen;
     const b = this.#box();
     const part = shownPart(this.v, b.W, b.H);
     const seen = { x: part.x + this.sc.scrollLeft, y: part.y + this.sc.scrollTop, w: part.w, h: part.h };
@@ -219,6 +345,7 @@ export class CloseUp {
       if (c) made.push({ p, c, on });
     }
     this.#dropParts();
+    this.sharpFor = key;
     for (const { p, c, on } of made) {
       c.className = 'closeup';
       Object.assign(c.style, { left: `${on.x}px`, top: `${on.y}px`, width: `${on.w}px`, height: `${on.h}px` });
@@ -236,5 +363,10 @@ export class CloseUp {
       c.height = 0;
     }
     this.parts = [];
+    this.sharpFor = '';
   }
+}
+
+function night() {
+  return !!getSettings().nightMode;
 }

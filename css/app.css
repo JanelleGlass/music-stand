@@ -179,6 +179,21 @@ button { -webkit-user-select: none; user-select: none; touch-action: manipulatio
 .scroller.close-up-easing { transition: transform 0.2s ease; }
 .page canvas.closeup { position: absolute; display: block; pointer-events: none; }
 .night .page canvas.closeup { filter: invert(1) hue-rotate(180deg); }
+/* Magnified, a page's own markings, typed notes and tap areas hide (Safari would draw each
+   as a picture of the whole page at the magnified size); the markings show on a sheet the
+   size of the screen instead. Nothing on it takes a layer of its own: no blending, no will-change. */
+#viewer.close-up .page svg.ink, #viewer.close-up .page svg.links, #viewer.close-up .page .tnotes { display: none; }
+.closeup-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; top: env(safe-area-inset-top); z-index: 1;
+  overflow: hidden; pointer-events: none; display: none;
+}
+#viewer.close-up .closeup-sheet { display: block; }
+#viewer.notes-hidden .closeup-sheet { display: none; }
+.closeup-sheet .cu-page { position: absolute; overflow: hidden; }
+.closeup-sheet svg.ink { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: visible; }
+.closeup-sheet svg.ink path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.closeup-sheet svg.ink-hl, .closeup-sheet svg.ink-live.is-hl { opacity: 0.45; }
+.closeup-sheet .tnotes { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 
 .page {
   position: absolute; overflow: hidden;
