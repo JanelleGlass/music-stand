@@ -12,8 +12,8 @@ test('words come from Tesseract’s TSV, with their boxes', () => {
     '5\t1\t2\t1\t1\t2\t200\t499\t60\t28\t87.3\t ',
   ].join('\n');
   assert.deepEqual(parseTsv(tsv), [
-    { text: '2', x0: 1532, y0: 123, x1: 1650, y1: 188 },
-    { text: 'grace', x0: 136, y0: 499, x1: 196, y1: 527 },
+    { text: '2', x0: 1532, y0: 123, x1: 1650, y1: 188, line: '1.1.1' },
+    { text: 'grace', x0: 136, y0: 499, x1: 196, y1: 527, line: '2.1.1' },
   ]);
   assert.deepEqual(parseTsv(''), []);
 });

@@ -5,10 +5,12 @@
 // index page, each going to a hymn or a page. The marks are kept by
 // js/marks.js; js/index-logic.js and js/hymn-find.js have the rules.
 import { $, esc, icon, toast, openModal, confirmDialog, actionSheet } from './ui.js';
-import { sortEntries, searchEntries, findHymn, hymnFor, nextNumber, entryAt, parseTitleList, hymnRun, boxBetween, compareNumbers, searchPages } from './index-logic.js';
-import { readPage, savedTexts, saveText, readPageNumbers, readingView, savedNumbers, saveNumbers, release as releaseOcr } from './ocr.js';
+import { sortEntries, searchEntries, findHymn, hymnFor, nextNumber, entryAt, parseTitleList, hymnRun, boxBetween, linkAt, compareNumbers, searchPages } from './index-logic.js';
+import { readPage, savedTexts, saveText, readPageNumbers, readPageWords, readingView, savedNumbers, saveNumbers, release as releaseOcr } from './ocr.js';
+import { indexEntries } from './index-lines.js';
+import { PAGE_W } from './ink-draw.js';
 import { wantedNumbers, findHymnStarts, hymnChanges, shortList, pagesToLookAgain, withSecondLook } from './hymn-find.js';
-import { shownBox } from './page-view.js';
+import { shownBox, shownToPage } from './page-view.js';
 import { newMarkId } from './marks.js';
 import { libraryEdited } from './data.js';
 import { pieceKey } from './links.js';
@@ -847,6 +849,115 @@ export function initIndexUi({ viewer, onOpenChange = () => {}, copyLink = () => 
   }
 
   $('#lb-done').addEventListener('click', stopLinking);
+
+  // A tap area for every line of the printed index: the pages are read, and
+  // each line ending in a hymn number gets one (js/index-lines.js), going to
+  // the hymn by its number and title together, so a number misread still
+  // finds its hymn by the title. Lines with a tap area keep theirs.
+  $('#lb-find').addEventListener('click', async () => {
+    const l = linking;
+    if (!l || l.reading) return;
+    const cur = viewer.pages[Math.max(0, viewer.pageShowing())].num;
+    const v = await formDialog({
+      title: 'Tap areas for every line',
+      message: 'Reads the pages of the printed index and makes a tap area over each line ending in a hymn number, going to that hymn. Lines that have a tap area already keep theirs.',
+      fields: [
+        { name: 'from', label: 'From page', value: String(cur), type: 'number', min: 1, max: pageCount() },
+        { name: 'to', label: 'To page', value: String(cur), type: 'number', min: 1, max: pageCount() },
+      ],
+      ok: 'Make tap areas',
+    });
+    if (!v || linking !== l) return;
+    const a = clampPage(v.from, cur);
+    const b = Math.max(a, clampPage(v.to, a));
+    const text = $('#lb-text');
+    const was = text.textContent;
+    const button = $('#lb-find');
+    l.reading = true;
+    button.disabled = true;
+    let made = 0;
+    let missing = 0;
+    let failed = null;
+    const unknown = new Set();
+    try {
+      for (let num = a; num <= b && linking === l; num++) {
+        const i = indexOfNum(num);
+        if (i < 0) continue;
+        text.textContent = `Reading page ${num}${b > a ? ` (${num - a + 1} of ${b - a + 1})` : ''}…`;
+        const as = readingView(viewer, i);
+        const read = await readPageWords(viewer, i, { onLoading: (m) => loadingNote(text, m) });
+        if (linking !== l) break;
+        let found = indexEntries(read.words);
+        // Titles left without their number: a second look, read the other way.
+        if (found.missing) {
+          text.textContent = `Reading page ${num} again for the numbers it missed…`;
+          const again = await readPageWords(viewer, i, { sparse: true });
+          if (linking !== l) break;
+          found = indexEntries(read.words, again.words);
+        }
+        missing += found.missing;
+        const page = viewer.pages[i];
+        const have = marks.links(page);
+        const add = [];
+        for (const e of found.entries) {
+          const box = readBoxToPage(i, e.box, read.w, as);
+          if (have.some((h) => linkAt([h], box[0] + box[2] / 2, box[1] + box[3] / 2))) continue;
+          add.push({ fileId: page.fileId, num: page.num, mark: { kind: 'link', box, hymn: e.label } });
+          if (!hymnFor(entries(), e.label)) unknown.add(e.n);
+        }
+        if (add.length) marks.add(add);
+        made += add.length;
+      }
+    } catch (e) {
+      console.warn(e);
+      failed = e;
+    } finally {
+      l.reading = false;
+      button.disabled = false;
+      text.textContent = was;
+      releaseOcr();
+    }
+    if (linking !== l) return;
+    if (failed) {
+      toast(`Reading didn’t work: ${(failed && failed.message) || failed}. Text recognition has to be downloaded once (about 11 MB) while online.`, 5000);
+      return;
+    }
+    if (!made) {
+      toast('No new lines ending in a hymn number were found there. Is it the index? A clearer scan, or cropping the page with Adjust pages, can help.', 4500);
+      return;
+    }
+    const msg = `${made} tap area${made === 1 ? '' : 's'} made. To try one, tap Done, then tap a line.`;
+    if (!unknown.size && !missing) {
+      toast(msg, 4000);
+      return;
+    }
+    const ns = [...unknown].sort(compareNumbers);
+    const notes = [
+      ns.length && `${ns.length} of the numbers aren’t hymns in the index: ${shortList(ns)}. Text recognition may have misread them, or the hymns aren’t in the index yet. Tap an area here to see or change where it goes.`,
+      missing && `${missing} ${missing === 1 ? 'line’s number' : 'lines’ numbers'} couldn’t be read, so ${missing === 1 ? 'it has' : 'they have'} no tap area: drag across ${missing === 1 ? 'it' : 'them'} to make one.`,
+    ].filter(Boolean);
+    await confirmDialog({ title: 'Tap areas', message: `${msg} ${notes.join(' ')}`, ok: 'OK', cancel: 'Close' });
+  });
+
+  // A box on page index as it was read ({ x0, y0, x1, y1 }: px of a reading
+  // w px wide, turned and straightened as `as`), in the page's own units
+  // with a little room round it: [x, y, w, h].
+  function readBoxToPage(index, b, w, as) {
+    const p = viewer.pages[index];
+    const k = w / (as.rot % 180 ? p.ph : p.pw); // px per PDF unit
+    const view = { rot: as.rot, tilt: as.tilt, crop: null };
+    const s = PAGE_W / p.pw;
+    const h = b.y1 - b.y0;
+    const [x0, y0, x1, y1] = [b.x0 - h * 0.4, b.y0 - h * 0.25, b.x1 + h * 0.4, b.y1 + h * 0.25];
+    const pts = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => shownToPage(view, p.pw, p.ph, x / k, y / k).map((n) => n * s));
+    const maxV = (PAGE_W * p.ph) / p.pw;
+    const left = Math.max(0, Math.min(...pts.map((q) => q[0])));
+    const top = Math.max(0, Math.min(...pts.map((q) => q[1])));
+    const right = Math.min(PAGE_W, Math.max(...pts.map((q) => q[0])));
+    const bottom = Math.min(maxV, Math.max(...pts.map((q) => q[1])));
+    const r = (n) => Math.round(n * 10) / 10;
+    return [r(left), r(top), r(right - left), r(bottom - top)];
+  }
   $('#lb-prev').addEventListener('click', () => viewer.goToIndex(viewer.pageShowing() - 1));
   $('#lb-next').addEventListener('click', () => viewer.goToIndex(viewer.pageShowing() + 1));
 
