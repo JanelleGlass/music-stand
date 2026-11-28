@@ -180,14 +180,23 @@ button { -webkit-user-select: none; user-select: none; touch-action: manipulatio
 .page canvas.closeup { position: absolute; display: block; pointer-events: none; }
 .night .page canvas.closeup { filter: invert(1) hue-rotate(180deg); }
 /* Magnified, a page's own markings, typed notes and tap areas hide (Safari would draw each
-   as a picture of the whole page at the magnified size); the markings show on a sheet the
-   size of the screen instead. Nothing on it takes a layer of its own: no blending, no will-change. */
+   as a picture of the whole page at the magnified size); they show on sheets the size of
+   the screen instead. Nothing on the markings' sheet takes a layer of its own: no blending,
+   no will-change. */
 #viewer.close-up .page svg.ink, #viewer.close-up .page svg.links, #viewer.close-up .page .tnotes { display: none; }
 .closeup-sheet {
   position: absolute; left: 0; right: 0; bottom: 0; top: env(safe-area-inset-top); z-index: 1;
   overflow: hidden; pointer-events: none; display: none;
 }
 #viewer.close-up .closeup-sheet { display: block; }
+/* The tap areas while magnified: colouring the print, as on the page, on a sheet of their own. */
+.closeup-links {
+  position: absolute; left: 0; right: 0; bottom: 0; top: env(safe-area-inset-top); z-index: 1;
+  overflow: hidden; pointer-events: none; display: none; mix-blend-mode: lighten;
+}
+#viewer.close-up .closeup-links { display: block; }
+.closeup-links .cu-page { position: absolute; overflow: hidden; }
+.closeup-links svg.links { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: visible; }
 #viewer.notes-hidden .closeup-sheet { display: none; }
 .closeup-sheet .cu-page { position: absolute; overflow: hidden; }
 .closeup-sheet svg.ink { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: visible; }
@@ -682,9 +691,21 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 32px; ma
 
 /* ---------- Index (js/index-ui.js, js/marks.js) ---------- */
 /* Tap areas on a printed index, sized and turned like the markings layers. */
-.page svg.links { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; overflow: visible; z-index: 4; }
-.page svg.links rect { fill: rgba(232, 146, 60, 0.1); stroke: rgba(205, 120, 40, 0.45); stroke-width: 1; vector-effect: non-scaling-stroke; }
-#viewer.linking .page svg.links rect { fill: rgba(232, 146, 60, 0.24); stroke: var(--accent); stroke-width: 2; }
+/* Reading, a tap area colours the print in it and nothing else: "lighten" keeps the
+   lighter of the page and the colour, so black print takes the colour and the white
+   paper stays white (in night mode, "darken" does the same on the dark page). Under
+   the markings, so pen strokes keep their colour. */
+.page svg.links {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; overflow: visible; z-index: 1;
+  mix-blend-mode: lighten;
+}
+.page svg.links rect, .closeup-links svg.links rect { fill: var(--link-ink); stroke: none; }
+:root { --link-ink: #2a63c8; }
+.night { --link-ink: #6a9eff; }
+.night .page svg.links, .night .closeup-links { mix-blend-mode: darken; }
+/* Drawing tap areas: each shows as a box, over everything. */
+#viewer.linking .page svg.links { mix-blend-mode: normal; z-index: 4; }
+#viewer.linking .page svg.links rect { fill: rgba(232, 146, 60, 0.24); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
 
 #viewer.linking .vbar, #viewer.linking .scrub, #viewer.linking .pagepill { display: none; }
 #viewer.linking .scroller { touch-action: none; }

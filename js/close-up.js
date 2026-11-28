@@ -16,8 +16,10 @@
 // stroke being written, which soon froze the app. So while magnified those
 // hide, and the markings of the pages showing are drawn on one sheet over
 // the music, the size of the screen at any magnification (typed notes as a
-// copy to read, tap areas not at all). The stroke being written goes there
-// too (js/ink.js asks liveLayer). The Text tool puts it back to normal.
+// copy to read). The stroke being written goes there too (js/ink.js asks
+// liveLayer). The tap areas, which colour the print under them, go on a
+// second sheet like it, blended with the music. The Text tool puts it back
+// to normal.
 import { NONE, pinchTo, panBy, settle, shownPart, overlap, twoFingers } from './pinch.js';
 import { PAGE_W, makeLayers, liveLayer, drawAll, removeStrokeEl, placeLayer } from './ink-draw.js';
 import { getSettings } from './data.js';
@@ -45,6 +47,11 @@ export class CloseUp {
     this.sheet.className = 'closeup-sheet';
     this.sheet.setAttribute('aria-hidden', 'true');
     viewer.scroller.after(this.sheet);
+    // And the tap areas, under it.
+    this.linkSheet = document.createElement('div');
+    this.linkSheet.className = 'closeup-links';
+    this.linkSheet.setAttribute('aria-hidden', 'true');
+    viewer.scroller.after(this.linkSheet);
     this.onSheet = new Map();
     // The Text tool edits the notes themselves, which hide while magnified.
     viewer.ink.addEventListener('state', () => { if (viewer.ink.texting) this.reset(); });
@@ -213,6 +220,7 @@ export class CloseUp {
   #placeSheet() {
     if (!this.active) {
       this.sheet.replaceChildren();
+      this.linkSheet.replaceChildren();
       this.onSheet.clear();
       return;
     }
@@ -231,17 +239,20 @@ export class CloseUp {
         o = this.#sheetPage(p);
         this.onSheet.set(i, o);
       }
-      Object.assign(o.box.style, {
+      const at = {
         left: `${this.v.x + s * (left - this.sc.scrollLeft)}px`,
         top: `${this.v.y + s * (p.top - this.sc.scrollTop)}px`,
         width: `${p.cssW * s}px`,
         height: `${p.cssH * s}px`,
-      });
+      };
+      Object.assign(o.box.style, at);
+      if (o.lbox) Object.assign(o.lbox.style, at);
       if (o.s !== s) this.#sizeSheetPage(o, p);
     });
     for (const [i, o] of this.onSheet) {
       if (!showing.has(i)) {
         o.box.remove();
+        if (o.lbox) o.lbox.remove();
         this.onSheet.delete(i);
       }
     }
@@ -254,7 +265,14 @@ export class CloseUp {
     this.sheet.appendChild(box);
     // Laid out as the page's own layers are (js/ink-draw.js), magnified.
     const at = { pw: p.pw, ph: p.ph, el: box, inkBox: null };
-    const o = { box, at, layers: null, notes: null, s: 0 };
+    const o = { box, at, layers: null, notes: null, lbox: null, links: null, s: 0 };
+    if (p.links && p.links.childElementCount) {
+      o.lbox = document.createElement('div');
+      o.lbox.className = 'cu-page';
+      o.links = p.links.cloneNode(true);
+      o.lbox.appendChild(o.links);
+      this.linkSheet.appendChild(o.lbox);
+    }
     this.#sizeSheetPage(o, p);
     o.layers = makeLayers(at);
     drawAll(o.layers, this.viewer.ink.store.strokes(p.fileId, p.num), night());
@@ -270,6 +288,7 @@ export class CloseUp {
     o.s = this.v.s;
     o.at.inkBox = this.viewer.inkBoxAt(p, o.s);
     for (const svg of o.box.querySelectorAll('svg.ink')) placeLayer(svg, o.at);
+    if (o.links) placeLayer(o.links, o.at);
     if (o.notes) {
       placeLayer(o.notes, o.at);
       o.notes.style.setProperty('--u', `${o.at.inkBox.width / PAGE_W}px`);
