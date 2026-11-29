@@ -858,3 +858,34 @@ textarea.ix-text { min-height: 180px; padding: 10px 12px; font-size: 16px; resiz
 .link-row .btn .ico { width: 16px; height: 16px; margin-right: 6px; }
 .copy-field { width: 100%; box-sizing: border-box; font-size: 16px; }
 .ix-row .ix-copy { color: var(--muted, inherit); }
+
+/* The Hymn list (js/hymn-list.js): the index typed out like a printed one, in columns. */
+.hymn-list { width: 100vw; }
+.hl-top {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 10px max(16px, env(safe-area-inset-right)) 10px 20px; border-bottom: 1px solid var(--line);
+}
+.hl-search { flex: 1; min-width: 180px; }
+.hl-jump { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px max(12px, env(safe-area-inset-right)) 6px 14px; border-bottom: 1px solid var(--line); }
+.hl-jump:empty { display: none; }
+.hl-jump button {
+  min-width: 36px; height: 36px; padding: 0 6px; border: 0; border-radius: 8px; background: none;
+  color: var(--accent); font: inherit; font-weight: 700; font-size: 15px; cursor: pointer;
+}
+.hl-jump button:active { background: var(--accent-soft); }
+.hl-body { font-family: Georgia, "Times New Roman", serif; padding-left: 24px; padding-right: max(24px, env(safe-area-inset-right)); }
+.hl-cols { column-width: 330px; column-gap: 48px; }
+.hl-cols + .hl-cols { margin-top: 10px; }
+.hl-head { margin: 16px 4px 4px; font-size: 22px; font-weight: 700; color: var(--accent); break-after: avoid; }
+.hl-row {
+  display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 40px; padding: 6px 4px;
+  border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 18px;
+  line-height: 1.3; text-align: left; break-inside: avoid; cursor: pointer;
+}
+.hl-row:active { background: var(--accent-soft); }
+.hl-t { min-width: 0; }
+.hl-t i { color: var(--muted); }
+.hl-dots { flex: 1; min-width: 14px; border-bottom: 2px dotted var(--muted); opacity: 0.55; transform: translateY(-0.3em); }
+.hl-n { flex: none; font-variant-numeric: tabular-nums; font-weight: 700; }
+.hl-row.by-number .hl-n { min-width: 2.8em; }
+.hl-note { font-family: var(--font); color: var(--muted); font-size: 15px; margin: 16px 4px; }
