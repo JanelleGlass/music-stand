@@ -14,6 +14,7 @@ import { shownBox, shownToPage } from './page-view.js';
 import { newMarkId } from './marks.js';
 import { libraryEdited } from './data.js';
 import { pieceKey } from './links.js';
+import { initHymnList } from './hymn-list.js';
 
 const MIN_BOX_PX = 14; // a drag smaller than this either way isn't a tap area
 const RETURN_MS = 12000; // how long "Back" shows after following a tap area
@@ -752,6 +753,24 @@ export function initIndexUi({ viewer, onOpenChange = () => {}, copyLink = () => 
     hideReturn();
   });
 
+  // ---- The Hymn list (js/hymn-list.js) ----
+
+  const hymnList = initHymnList({
+    entries,
+    // Going to a hymn from it, with Back to where the music was.
+    go: (e) => {
+      const from = viewer.topPlace();
+      viewer.goTo(e.index, e.y);
+      offerReturn(from);
+    },
+    title: () => $('#v-title').textContent.trim(),
+    onOpenChange,
+  });
+  $('#ix-hymn-list').addEventListener('click', () => {
+    close();
+    hymnList.open(viewer.key);
+  });
+
   // ---- Drawing tap areas ----
 
   $('#ix-links').addEventListener('click', () => {
@@ -1014,6 +1033,7 @@ export function initIndexUi({ viewer, onOpenChange = () => {}, copyLink = () => 
     stopLinking();
     hideReturn();
     close();
+    hymnList.close();
     if (reading) reading.stop = true;
     if (finding) finding.stop = true;
     texts = null;

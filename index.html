@@ -311,6 +311,7 @@
     <div class="ix-top">
       <label class="search ix-search"><span data-icon="search"></span><input id="ix-search" type="search" placeholder="Hymn number, or words to find" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></label>
       <div class="ix-actions">
+        <button id="ix-hymn-list" class="btn small">Hymn list</button>
         <button id="ix-add-hymn" class="btn small"><span data-icon="plus"></span>Hymn here</button>
         <button id="ix-add-section" class="btn small"><span data-icon="plus"></span>Section here</button>
         <button id="ix-add-many" class="btn small">Add many</button>
@@ -323,6 +324,23 @@
       <p id="ix-reading" class="ix-reading" hidden></p>
     </div>
     <div id="ix-list" class="sheet-body ix-list"></div>
+  </dialog>
+
+  <dialog id="hymn-list" class="sheet hymn-list" aria-label="Hymn list">
+    <header class="sheet-head">
+      <h2>Hymns <small id="hl-count"></small></h2>
+      <button id="hl-done" class="btn">Done</button>
+    </header>
+    <div class="hl-top">
+      <div class="seg" role="radiogroup" aria-label="Order">
+        <button type="button" role="radio" data-by="title" aria-checked="true">By title</button>
+        <button type="button" role="radio" data-by="number" aria-checked="false">By number</button>
+      </div>
+      <label class="search hl-search"><span data-icon="search"></span><input id="hl-search" type="search" placeholder="Find a hymn" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></label>
+      <button id="hl-export" class="btn small">Export</button>
+    </div>
+    <nav id="hl-jump" class="hl-jump" aria-label="Jump to"></nav>
+    <div id="hl-body" class="sheet-body hl-body"></div>
   </dialog>
 
   <div id="boot-note" class="boot-note" hidden>Connecting to Google Drive…</div>

@@ -129,6 +129,12 @@ including scanned ones.
 - **Paste titles** sets titles from a list with one hymn per line, number
   first or last, as a printed index has them (`245 Amazing Grace`,
   `Abide with Me .... 10`). Type the list, or copy one from a website.
+- **Hymn list** shows the index typed out like a printed one, in columns:
+  **By title** (A to Z, with a bar of letters to jump to) or **By number**
+  (under your sections, with a bar to jump by the hundred). Tap a hymn to
+  go to it (**Back** returns). It's made from the index itself, so nothing
+  has to be read or sent anywhere. **Export** saves the index as a
+  spreadsheet (number, title and page), to keep or open in Numbers or Excel.
 - **Search** by hymn number (`245`, then Return goes straight there) or by
   any words of a title (`grace amazing`), ignoring case, accents and
   punctuation. Tap a row to go to it.
@@ -488,6 +494,7 @@ js/index-logic.js            index rules: search, ordering, scroll bar labels, p
 js/ocr.js                    text recognition of scanned pages (Tesseract.js), and the text and numbers kept per page
 js/hymn-find.js              finding where hymns start from the numbers on the pages (unit tested)
 js/index-lines.js            the lines of a printed index, for tap areas (unit tested)
+js/hymn-list.js              the Hymn list: the index typed out, by title or by number, and exported
 js/page-view.js              page adjustments: crop, turn and straighten geometry, finding the music and the staff lines' angle (unit tested)
 js/adjust-ui.js              the Adjust pages screen
 js/views-store.js            saving page adjustments, with the page's markings

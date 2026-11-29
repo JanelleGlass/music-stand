@@ -315,3 +315,54 @@ export function searchPages(pages, query, { around = 5 } = {}) {
   }
   return out.sort((a, b) => a.index - b.index);
 }
+
+// ---- The Hymn list (js/hymn-list.js): the index typed out like a printed one ----
+
+// The letter a title is listed under: A to Z, or # (a title starting with a
+// digit or a sign).
+export function titleLetter(title) {
+  const c = fold(title).charAt(0).toUpperCase();
+  return /[A-Z]/.test(c) ? c : '#';
+}
+
+// The hymns in groups to list: by 'title', those with titles, A to Z (case,
+// accents and punctuation don't count; the same title, by number) under
+// their first letters; by 'number', every hymn in number order, under the
+// section it's in (in the order of the music; hymns before any section first,
+// with no heading). Returns [{ head, items }].
+export function hymnList(entries, by) {
+  if (by === 'number') {
+    const groups = [{ head: '', items: [] }];
+    for (const e of sortEntries(entries)) {
+      if (e.kind === 'section') groups.push({ head: e.title, items: [] });
+      else if (e.kind === 'hymn') groups[groups.length - 1].items.push(e);
+    }
+    for (const g of groups) g.items.sort((a, b) => compareNumbers(a.n, b.n));
+    return groups.filter((g) => g.items.length);
+  }
+  const titled = entries
+    .filter((e) => e.kind === 'hymn' && fold(e.title))
+    .sort((a, b) => fold(a.title).localeCompare(fold(b.title), undefined, { numeric: true }) || compareNumbers(a.n, b.n));
+  const groups = [];
+  for (const e of titled) {
+    const head = titleLetter(e.title);
+    if (!groups.length || groups[groups.length - 1].head !== head) groups.push({ head, items: [] });
+    groups[groups.length - 1].items.push(e);
+  }
+  // # first, as a printed index has it.
+  return groups.sort((a, b) => (b.head === '#') - (a.head === '#'));
+}
+
+// The index as a spreadsheet (CSV): number, title, and the page each hymn
+// starts on, in number order.
+export function hymnCsv(entries) {
+  const cell = (v) => {
+    const s = String(v ?? '');
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const rows = entries
+    .filter((e) => e.kind === 'hymn')
+    .sort((a, b) => compareNumbers(a.n, b.n))
+    .map((e) => [e.n, e.title || '', e.num].map(cell).join(','));
+  return ['Number,Title,Page', ...rows].join('\r\n') + '\r\n';
+}
