@@ -87,6 +87,7 @@
         <span id="v-zoom" class="zoom-val">100%</span>
         <button id="v-zoom-in" class="icon-btn" aria-label="Zoom in"><span data-icon="plus"></span></button>
       </div>
+      <button id="v-practice" class="icon-btn practice-btn" aria-label="Timer and metronome" title="Timer and metronome" aria-expanded="false" aria-controls="practice"><span data-icon="metronome"></span><i class="dot"></i></button>
       <button id="v-wink" class="icon-btn wink-btn" aria-label="Wink control" aria-pressed="false"><span data-icon="eye"></span><i class="dot"></i></button>
       <button id="v-settings" class="icon-btn" aria-label="Settings"><span data-icon="gear"></span></button>
     </header>
@@ -105,6 +106,42 @@
       </div>
     </div>
     <div id="v-scrub" class="scrub none" aria-hidden="true"><div class="scrub-handle"><span class="scrub-label"></span></div></div>
+
+    <!-- Timer and metronome (js/practice-ui.js) -->
+    <div id="practice" class="practice" role="dialog" aria-label="Timer and metronome" hidden>
+      <button id="pr-close" class="icon-btn pr-close" aria-label="Close"><span data-icon="close"></span></button>
+      <section class="pr-part">
+        <div class="pr-head">
+          <h3>Timer</h3>
+          <select id="pr-limit" class="select pr-select" aria-label="Count up or down">
+            <option value="0">Count up</option><option value="1">1 min</option><option value="2">2 min</option><option value="3">3 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">60 min</option>
+          </select>
+        </div>
+        <div id="pr-time" class="pr-big" role="timer">0:00</div>
+        <div class="pr-row">
+          <button id="pr-go" type="button" class="btn primary">Start</button>
+          <button id="pr-reset" type="button" class="btn">Reset</button>
+        </div>
+      </section>
+      <section class="pr-part">
+        <div class="pr-head">
+          <h3>Metronome</h3>
+          <select id="pr-beats" class="select pr-select" aria-label="Beats in a bar"><option value="1">No accent</option><option value="2">2 beats</option><option value="3">3 beats</option><option value="4">4 beats</option><option value="5">5 beats</option><option value="6">6 beats</option><option value="7">7 beats</option><option value="8">8 beats</option><option value="9">9 beats</option><option value="10">10 beats</option><option value="11">11 beats</option><option value="12">12 beats</option></select>
+        </div>
+        <div class="pr-tempo">
+          <button id="pr-slower" type="button" class="icon-btn" aria-label="Slower"><span data-icon="minus"></span></button>
+          <div class="pr-big"><span id="pr-bpm">100</span><small>bpm</small></div>
+          <button id="pr-faster" type="button" class="icon-btn" aria-label="Faster"><span data-icon="plus"></span></button>
+        </div>
+        <input type="range" id="pr-bpm-range" class="pr-range" step="1" aria-label="Tempo">
+        <div id="pr-dots" class="pr-dots" aria-hidden="true"></div>
+        <div class="pr-row">
+          <button id="pr-play" type="button" class="btn primary">Start</button>
+          <button id="pr-tap" type="button" class="btn">Tap tempo</button>
+        </div>
+      </section>
+    </div>
+    <button id="pr-mini" class="pr-mini" aria-label="Timer and metronome" hidden><i id="pr-mini-beat" class="pr-beat"></i><span id="pr-mini-time"></span></button>
 
     <div id="notes-pop" class="notes-pop" hidden></div>
     <div id="tnote-bar" class="notes-pop tnote-bar" role="toolbar" aria-label="Typed note" hidden></div>

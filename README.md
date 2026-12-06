@@ -392,6 +392,24 @@ Without Google Drive, copy your library to another device with a backup:
 export it, save it to iCloud Drive, then import it on the other device with
 **Merge**.
 
+## Timer and metronome
+
+The metronome button in a score's top bar (next to the eye) opens a small
+panel over the music with a practice timer and a metronome. Page turns keep
+working while it's open; tap × to close it.
+
+- **Timer**: counts up from 0:00, or choose a countdown (1 to 60 minutes),
+  which chimes when time is up. Start, Pause / Resume and Reset.
+- **Metronome**: 30 to 240 beats a minute, set with − / +, the slider, or
+  **Tap tempo** (tap it in time a few times). Choose the beats in a bar and
+  the first beat is accented with a higher click and an orange dot; choose
+  No accent for every click the same. It plays even with the iPad in silent
+  mode.
+- While the panel is closed, a chip in the bottom-right corner shows the time
+  and blinks on the beat; tap it to open the panel again.
+- The metronome stops when you close the score; the timer keeps counting.
+  Tempo, beats and countdown length are remembered on this device.
+
 ## Put it on GitHub Pages
 
 1. Create a new repository on GitHub (it can be private if your plan allows
@@ -488,6 +506,7 @@ js/viewer.js                 PDF viewer: scrolling or one page at a time (lazy r
 js/paging.js                 one page at a time: page fitting, swipes, how far a page has turned (unit tested)
 js/scrubber.js, js/scrub.js  the scroll bar down the right edge (its arithmetic is unit tested)
 js/close-up.js, js/pinch.js  pinching for a close look (its arithmetic is unit tested)
+js/practice-ui.js            the timer and metronome (arithmetic in js/practice-logic.js, unit tested)
 js/index-ui.js               the Index panel, and drawing tap areas on a printed index
 js/marks.js                  the open score's index marks: saving, tap-area layers
 js/index-logic.js            index rules: search, ordering, scroll bar labels, pasted lists, page words (unit tested)

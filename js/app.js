@@ -7,6 +7,7 @@ import { WinkCamera } from './wink-camera.js';
 import { initSettings } from './settings-ui.js';
 import { initNotesUi } from './notes-ui.js';
 import { initIndexUi } from './index-ui.js';
+import { initPracticeUi } from './practice-ui.js';
 import { getFolders, scoresIn, setMember, FAVORITES } from './lists.js';
 import { describePdfError } from './pdfdoc.js';
 import { takeRedirectResult, syncAccount } from './gdrive-auth.js';
@@ -36,6 +37,7 @@ let settingsUi;
 let sync;
 let notesUi;
 let indexUi;
+let practiceUi; // the timer and metronome
 let scrubber = null;
 let adjustUi = null;
 let viewerActive = false;
@@ -268,6 +270,7 @@ function showLibrary() {
   if (viewerActive) {
     notesUi.close();
     indexUi.reset();
+    practiceUi.leave();
     viewer.ink.setHidden(false);
     viewer.close();
     viewerActive = false;
@@ -730,6 +733,7 @@ async function main() {
 
   viewer = new Viewer($('#viewer'));
   applyTurnMode();
+  practiceUi = initPracticeUi();
   notesUi = initNotesUi({ ink: viewer.ink, texts: viewer.texts, onOpenChange: (open) => (open ? showBar(false) : showBar()) });
   indexUi = initIndexUi({ viewer, onOpenChange: (open) => (open ? showBar(false) : hideBar()), copyLink: copyLinkTo });
   setupWink();

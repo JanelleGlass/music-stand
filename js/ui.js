@@ -34,6 +34,7 @@ const ICONS = {
   text: '<path d="M5 7V4.5h14V7"/><path d="M12 4.5V19.5"/><path d="M9 19.5h6"/>',
   link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/>',
+  metronome: '<path d="M9 3.5h6l3.6 16.5H5.4z"/><path d="M6.5 15h11"/><path d="M12 15l5.5-9"/>',
   scroll: '<rect x="3.5" y="3" width="11" height="18" rx="1.8"/><path d="M19.5 5.5v13M17.3 7.7l2.2-2.2 2.2 2.2M17.3 16.3l2.2 2.2 2.2-2.2"/>',
 };
 
