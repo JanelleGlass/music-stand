@@ -889,3 +889,53 @@ textarea.ix-text { min-height: 180px; padding: 10px 12px; font-size: 16px; resiz
 .hl-n { flex: none; font-variant-numeric: tabular-nums; font-weight: 700; }
 .hl-row.by-number .hl-n { min-width: 2.8em; }
 .hl-note { font-family: var(--font); color: var(--muted); font-size: 15px; margin: 16px 4px; }
+
+/* ---------- Timer and metronome (js/practice-ui.js) ---------- */
+
+.practice-btn { position: relative; }
+.practice-btn .dot { position: absolute; right: 8px; top: 9px; width: 9px; height: 9px; border-radius: 50%; background: transparent; }
+.practice-btn.active .dot { background: var(--accent); }
+.practice {
+  position: absolute; z-index: 12; top: calc(env(safe-area-inset-top) + 58px); right: max(12px, env(safe-area-inset-right));
+  width: 300px; max-width: calc(100vw - 24px); max-height: calc(100% - env(safe-area-inset-top) - 80px); overflow-y: auto;
+  padding: 10px 14px 14px; border-radius: 18px;
+  background: var(--bar); color: var(--bar-text);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+.pr-close { position: absolute; top: 4px; right: 4px; }
+.pr-part + .pr-part { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+.pr-head { display: flex; align-items: center; gap: 10px; padding-right: 40px; }
+.pr-part + .pr-part .pr-head { padding-right: 0; }
+.pr-head h3 { margin: 0; flex: 1; font-size: 15px; font-weight: 600; opacity: 0.8; }
+.pr-select { min-height: 36px; font-size: 15px; background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.18); color: var(--bar-text); }
+.pr-big { text-align: center; font-size: 44px; font-weight: 600; line-height: 1.15; margin: 6px 0 8px; font-variant-numeric: tabular-nums; }
+.pr-big small { font-size: 15px; font-weight: 500; opacity: 0.7; margin-left: 4px; }
+.pr-big.done { color: var(--accent); animation: pulse 1s infinite; }
+.pr-row { display: flex; gap: 8px; }
+.pr-row .btn { flex: 1; min-height: 44px; }
+.practice .btn:not(.primary) { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.18); color: var(--bar-text); }
+.pr-tempo { display: flex; align-items: center; justify-content: space-between; }
+.pr-tempo .pr-big { margin: 2px 0; }
+.pr-tempo .icon-btn { background: rgba(255, 255, 255, 0.1); border-radius: 50%; }
+.pr-range { width: 100%; margin: 4px 0 10px; accent-color: var(--accent); }
+.pr-dots { display: flex; justify-content: center; gap: 8px; min-height: 14px; margin-bottom: 12px; flex-wrap: wrap; }
+.pr-dots i { width: 14px; height: 14px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); transition: background 0.06s; }
+.pr-dots i.first { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.4); }
+.pr-dots i.on { background: #f1efea; }
+.pr-dots i.first.on { background: var(--accent); box-shadow: none; }
+
+/* While the panel is closed: the time and beat, above the page number. */
+.pr-mini {
+  position: absolute; z-index: 6; right: max(12px, env(safe-area-inset-right)); bottom: calc(48px + env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px;
+  border: 0; border-radius: 18px; background: rgba(20, 22, 26, 0.75); color: #f1efea;
+  font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.pr-mini.done { color: var(--accent); }
+.pr-beat { width: 12px; height: 12px; border-radius: 50%; background: rgba(255, 255, 255, 0.25); }
+.pr-beat.on { animation: beat 0.18s ease-out; }
+.pr-beat.on.accent { animation-name: beat-accent; }
+@keyframes beat { from { background: #f1efea; transform: scale(1.25); } to { background: rgba(255, 255, 255, 0.25); transform: none; } }
+@keyframes beat-accent { from { background: var(--accent); transform: scale(1.35); } to { background: rgba(255, 255, 255, 0.25); transform: none; } }
+#viewer.linking .pr-mini, #viewer.linking .practice { display: none; }
