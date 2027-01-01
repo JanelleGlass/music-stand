@@ -90,7 +90,7 @@ export async function syncOnce({ remote, local, log = () => {}, progress = () =>
   let listing = await remote.list();
   const makePlan = () => {
     const recent = new Set([...records.trashed].filter(([, at]) => now() - at < RECENT_MS).map(([id]) => id));
-    return planSync({ local: scores, links: records.links, tombs: records.tombs, uploads: records.uploads, recent, listing });
+    return planSync({ local: scores, links: records.links, tombs: records.tombs, uploads: records.uploads, recent, listing, books: records.books });
   };
   let plan = makePlan();
   for (const [id, at] of records.trashed) if (now() - at >= RECENT_MS) await local.forgetTrashed(id);
@@ -227,7 +227,7 @@ export async function syncOnce({ remote, local, log = () => {}, progress = () =>
   const dataRound = async () => {
     if (done.held) return;
     await each('sync markings and folders', async () => {
-      const r = await syncData({ remote, local, log, check, ensureFolder });
+      const r = await syncData({ remote, local, log, check, ensureFolder, bookHashes: plan.bookHashes });
       for (const id of r.notes) notesChanged.add(id);
       for (const id of r.folders) foldersChanged.add(id);
       done.notes = notesChanged.size;
@@ -245,7 +245,7 @@ export async function syncOnce({ remote, local, log = () => {}, progress = () =>
     for (let i = 0; i < plan.upload.length; i++) {
       check();
       const s = byId.get(plan.upload[i]);
-      if (!s) continue; // deleted meanwhile
+      if (!s || s.book) continue; // deleted, or became a practice book, meanwhile
       await each(`upload “${s.name}”`, async () => {
         const blob = await local.pdf(s.id);
         if (!blob) return;

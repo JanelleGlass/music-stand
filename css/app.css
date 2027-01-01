@@ -397,6 +397,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 32px; ma
 .group > h3 + * { border-top: 0 !important; }
 .hint { color: var(--muted); font-size: 14px; margin: 10px 0; }
 .hint:empty { display: none; }
+.book-row { border-top: 1px solid var(--line); padding: 6px 0; }
+.book-row small { display: block; color: var(--muted); font-size: 13px; line-height: 1.3; margin-top: 2px; }
 
 .toggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 6px 0; cursor: pointer; }
 .toggle.inline { min-height: 44px; border: 0; gap: 10px; }

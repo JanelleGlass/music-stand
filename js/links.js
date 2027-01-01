@@ -53,6 +53,11 @@ export function buildLink(base, name, place = {}) {
 
 const key = (name) => fold(linkName(name));
 
+// Whether two scores' names are the same to a link.
+export function sameName(a, b) {
+  return !!key(a) && key(a) === key(b);
+}
+
 // The score a link names, among files ([{ id, name }]): the one whose name
 // is the same (case, accents, punctuation and a trailing .pdf aside), or
 // else the only one whose name holds it. Returns { file } when there's one
