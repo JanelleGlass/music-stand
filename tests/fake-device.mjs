@@ -3,6 +3,7 @@
 // things a person does in the app (add, rename, delete).
 import { sha256Hex as sha } from './sha256.mjs';
 import { mergePage, pageIsEmpty, mergeFolder } from '../js/notes-merge.js';
+import { allRecords, blankRecord, takenOver } from '../js/books.js';
 
 const randomUUID = () => crypto.randomUUID();
 
@@ -43,7 +44,7 @@ export class FakeDevice {
     for (const f of this.files.values()) if (f.hash === hash) return f.id;
     const id = randomUUID();
     const t = this.now();
-    this.files.set(id, { id, name, hash, addedAt: t, size: bytes.length });
+    this.files.set(id, { id, name, hash, addedAt: t, size: bytes.length, pageCount: content.split('\n').length - 1 });
     this.blobs.set(id, bytes);
     this.positions.set(id, { id, page: 1 });
     return id;
@@ -56,6 +57,10 @@ export class FakeDevice {
   delete(id) {
     const f = this.files.get(id);
     this.#forget(id);
+    if (f.book) {
+      this.kv.set(`book:${f.book}`, { ...blankRecord(f.book, f.name), ...this.kv.get(`book:${f.book}`), deleted: true });
+      return;
+    }
     this.kv.set(`sync:tomb:${id}`, { hash: f.hash, at: this.now() });
   }
 
@@ -195,6 +200,7 @@ export class FakeDevice {
       state: structuredClone(this.kv.get('sync:state') || {}),
       data: structuredClone(this.kv.get('sync:data') || {}),
       restore: structuredClone(this.kv.get('sync:restore') || null),
+      books: await this.books(),
     };
   }
 
@@ -217,7 +223,7 @@ export class FakeDevice {
 
   async replaceContent(id, blob, buf, hash) {
     const f = this.files.get(id);
-    if (!f) return null;
+    if (!f || f.book) return null;
     f.hash = hash;
     f.size = buf.byteLength;
     delete f.damaged;
@@ -233,6 +239,7 @@ export class FakeDevice {
   }
 
   async deleteScore(id) {
+    if ((this.files.get(id) || {}).book) return;
     this.#forget(id);
   }
 
@@ -272,6 +279,58 @@ export class FakeDevice {
   async forgetTrashed(driveId) { this.kv.delete(`sync:trashed:${driveId}`); }
   async dropUpload(id) { this.kv.delete(`sync:upload:${id}`); }
   async setState(patch) { this.kv.set('sync:state', { ...(this.kv.get('sync:state') || {}), ...patch }); }
+
+  // ---- Practice books (js/books-local.js) ----
+
+  async books() {
+    const kept = [...this.kv].filter(([k]) => k.startsWith('book:')).map(([, r]) => structuredClone(r));
+    return allRecords(kept, [...this.files.values()]);
+  }
+  // What initBooks (js/books.js) works with.
+  get bookStore() {
+    return {
+      books: () => this.books(),
+      scores: () => this.scores(),
+      state: async () => structuredClone(this.kv.get('books:state') || {}),
+      setState: async (patch) => { this.kv.set('books:state', { ...this.kv.get('books:state'), ...patch }); },
+      remember: (id, patch) => this.remember(id, patch),
+      takeOver: (id, entry, allow) => this.takeOver(id, entry, allow),
+      store: (entry, buf, id, allow) => this.store(entry, buf, id, allow),
+    };
+  }
+  async remember(id, patch) {
+    const made = (await this.books()).find((r) => r.id === id);
+    this.kv.set(`book:${id}`, { ...blankRecord(id), ...(made || {}), ...patch });
+  }
+  async takeOver(scoreId, entry, allow) {
+    const f = this.files.get(scoreId);
+    if (!f || (f.book && f.book !== entry.id) || !allow()) return false;
+    this.kv.set(`book:${entry.id}`, takenOver(this.kv.get(`book:${entry.id}`), entry, f, this.kv.get(`sync:link:${scoreId}`)));
+    this.kv.delete(`sync:link:${scoreId}`);
+    f.book = entry.id;
+    return true;
+  }
+  // A PDF here is "%PDF" and a line for each page.
+  async store(entry, buf, scoreId, allow) {
+    const content = new TextDecoder().decode(buf);
+    if (!content.startsWith('%PDF')) throw new Error('not a PDF');
+    if (this.beforeStore) await this.beforeStore(entry);
+    if (!allow()) return { status: 'busy' };
+    const read = { hash: entry.sha256, size: buf.byteLength, pageCount: content.split('\n').length - 1 };
+    if (scoreId) {
+      const f = this.files.get(scoreId);
+      if (!f) return { status: 'gone' };
+      Object.assign(f, read);
+      delete f.damaged;
+    } else {
+      const same = [...this.files.values()].find((f) => f.hash === entry.sha256);
+      if (same) return { status: 'same', id: same.id };
+      scoreId = randomUUID();
+      this.files.set(scoreId, { id: scoreId, name: entry.name, addedAt: this.now(), book: entry.id, ...read });
+    }
+    this.blobs.set(scoreId, new Uint8Array(buf));
+    return { status: 'stored', id: scoreId };
+  }
 
   async notesRecords() { return [...this.annotations.values()].map((r) => structuredClone(r)); }
   async folders() { return [...this.lists.values()].map((f) => structuredClone(f)); }

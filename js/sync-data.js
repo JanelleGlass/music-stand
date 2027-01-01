@@ -22,6 +22,13 @@
 // a hymnal is read once, not on every device. On a device it's kept in kv
 // ("ocr:<score>:<page>"). The newer reading of a page wins.
 //
+// A practice book (js/books.js) is known by "book:<its id>" instead, because
+// its PDF changes with every update: its markings follow the book from
+// version to version, and devices with different versions share them. What
+// was kept by the PDF's SHA-256 before it became a practice book is copied to
+// the book's own key (and left where it was, for devices that have an older
+// version of the app).
+//
 // Every copy combines with the rules in js/notes-merge.js, which never lose a
 // change, so a run can stop anywhere, and two devices writing at once only
 // cost another round. A run downloads, combines and uploads only when
@@ -32,6 +39,30 @@ import { mergePage, pageIsEmpty, mergeNotes, mergeFolder, mergeFolders, normalis
 
 export const DATA_NAME = 'Music Stand notes and folders.json';
 export const DATA_VERSION = 1;
+
+// What a score is known by in the file.
+export const scoreKey = (s) => (s.book ? `book:${s.book}` : s.hash || null);
+const keyed = (scores) => scores.map((s) => ({ ...s, hash: scoreKey(s) })).filter((s) => s.hash);
+
+// The doc with what it has for some PDFs also under the books they became.
+// keys: Map hash → the book's key.
+export function adoptBooks(doc, keys) {
+  const moved = (byHash) => {
+    const out = [];
+    for (const [h, k] of keys) if (byHash && byHash[h]) out.push({ [k]: byHash[h] });
+    return out;
+  };
+  let out = doc;
+  const add = (part) => { out = mergeDocs(out, { ...emptyDoc(), ...part }); };
+  for (const notes of moved(doc.notes)) add({ notes });
+  for (const zooms of moved(doc.zooms)) add({ zooms });
+  for (const texts of moved(doc.texts)) add({ texts });
+  const folders = doc.folders
+    .map((f) => ({ ...f, members: f.members.filter((m) => keys.has(m.score)).map((m) => ({ ...m, score: keys.get(m.score) })) }))
+    .filter((f) => f.members.length);
+  if (folders.length) add({ folders });
+  return out;
+}
 
 const emptyDoc = () => ({ notes: {}, folders: [], zooms: {}, texts: {} });
 
@@ -175,7 +206,7 @@ export function resurrect(local, remote, hashes) {
 // Whether this device has markings or folder changes Drive hasn't had yet
 // (for the "waiting to sync" sign at start-up).
 export async function dataPending(local) {
-  const scores = (await local.scores()).filter((s) => s.hash);
+  const scores = keyed(await local.scores());
   const here = localDoc(scores, await local.notesRecords(), await local.folders(), local.places ? await local.places() : [], local.pageTexts ? await local.pageTexts() : []);
   const { data: state = {} } = await local.records();
   if (isEmptyDoc(here) && !state.fp) return false;
@@ -278,14 +309,15 @@ export function localWrites(doc, scores, records, folders, positions = [], texts
 // changed here, and whether Drive's copy was updated.
 //   ensureFolder()  the Music Stand folder in use (made if there is none)
 //   check()         throws to pause the run
-export async function syncData({ remote, local, log = () => {}, check = () => {}, ensureFolder }) {
+//   bookHashes      Map hash → book id: old copies of practice books in Drive
+export async function syncData({ remote, local, log = () => {}, check = () => {}, ensureFolder, bookHashes = new Map() }) {
   const out = { notes: [], folders: [], zooms: 0, texts: 0, sent: false };
-  const scores = (await local.scores()).filter((s) => s.hash);
+  const scores = keyed(await local.scores());
   const records = await local.notesRecords();
   const folders = await local.folders();
   const positions = local.places ? await local.places() : [];
   const pageTexts = local.pageTexts ? await local.pageTexts() : [];
-  const { data: state = {}, restore = null } = await local.records();
+  const { data: state = {}, restore = null, books = [] } = await local.records();
   const here = localDoc(scores, records, folders, positions, pageTexts);
   const hashes = new Set(scores.map((s) => s.hash));
   const fp = await fingerprintOf(here, hashes);
@@ -324,6 +356,15 @@ export async function syncData({ remote, local, log = () => {}, check = () => {}
     remoteDoc = mergeDocs(remoteDoc, parsed.doc);
   }
   files = files.filter((f) => read.has(f.id));
+
+  // Practice books here: what was kept by the PDFs they used to be.
+  const became = new Map();
+  for (const s of scores) {
+    if (!s.book) continue;
+    for (const [h, id] of bookHashes) if (id === s.book) became.set(h, s.hash);
+    for (const b of books) if (b.id === s.book) for (const h of b.hashes || []) became.set(h, s.hash);
+  }
+  if (became.size) remoteDoc = adoptBooks(remoteDoc, became);
 
   const mine = restore ? resurrect(here, remoteDoc, new Set(restore.hashes || [])) : here;
   const merged = mergeDocs(remoteDoc, mine);

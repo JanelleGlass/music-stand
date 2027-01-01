@@ -13,6 +13,9 @@ import { describePdfError } from './pdfdoc.js';
 import { takeRedirectResult, syncAccount } from './gdrive-auth.js';
 import { initSync } from './sync.js';
 import { initSyncUi, confirmAccountSwitch } from './sync-ui.js';
+import { initBooks, bookSite } from './books.js';
+import { booksLocal } from './books-local.js';
+import { initBooksUi } from './books-ui.js';
 import { parseOpenHash, findScore, findPiece, buildLink, pieceKey } from './links.js';
 import { entryAt } from './index-logic.js';
 import { $, esc, icon, toast, hideToast, promptDialog, actionSheet, openModal, copyText, isBusy } from './ui.js';
@@ -28,6 +31,8 @@ const OLD_OPENING_KEY = 'ms:opening'; // 1.9.4
 const RESUME_WITHIN_MS = 12 * 60 * 60 * 1000;
 const BAR_HIDE_MS = 3500;
 const LINK_WAIT_MS = 3 * 60 * 1000; // how long a link waits for Google Drive sync to bring its score
+const BOOK_WAIT_MS = 30 * 1000; // how long a link waits for a newer version of a practice book that is here
+const SETTLE_MS = 15 * 1000; // how long storing a practice book waits for sync to pause
 const BOOT_AT = Date.now();
 
 let viewer;
@@ -35,19 +40,22 @@ let camera;
 let library;
 let settingsUi;
 let sync;
+let books; // practice books that keep themselves up to date (js/books.js)
 let notesUi;
 let indexUi;
 let practiceUi; // the timer and metronome
 let scrubber = null;
 let adjustUi = null;
 let viewerActive = false;
+let showingId = null; // the score open or opening: its PDF isn't swapped now
+let storingBook = false; // a practice book is being stored: sync waits
 let settingsOpen = false;
 let importing = false; // a backup is being imported
 let barTimer = 0;
 let wakeLock = null;
 let openName = ''; // the name of the score showing
 let syncedSinceBoot = false; // a Google Drive sync has finished since the app started
-let linkWait = null; // a link waiting for sync to bring its score: { stop }
+let linkWait = null; // a link waiting for its score (practice books, or sync): { stop }
 
 function injectIcons(root = document) {
   for (const el of root.querySelectorAll('[data-icon]')) {
@@ -79,9 +87,16 @@ async function route() {
 // Opens the score a link names, at its place. The address then becomes the
 // score's usual one, so Back, reopening after iPadOS closes the app and the
 // remembered place work as for any score. waited: why the wait for Google
-// Drive sync ended, if there was one.
-async function openLink(link, waited = null) {
-  const found = findScore(await listFiles(), link.score);
+// Drive sync ended, if there was one. asked: the practice books site was
+// already asked for the score, or for a page past the end of the copy here.
+async function openLink(link, waited = null, asked = false) {
+  const files = await listFiles();
+  const book = await books.named(link.score);
+  const found = book && book.score ? { file: book.score, exact: true } : findScore(files, link.score);
+  if (!asked && !waited && navigator.onLine !== false && (await books.mayHelp(link, files, !!found.file || found.choices.length > 0))) {
+    waitForBook(link, !!found.file);
+    return;
+  }
   let file = found.file;
   if (!file && found.choices.length) {
     history.replaceState(null, '', '#/');
@@ -97,12 +112,13 @@ async function openLink(link, waited = null) {
   if (!file) {
     history.replaceState(null, '', '#/');
     showLibrary();
+    if (book && book.record.deleted) toast(`You deleted “${book.record.name}” on this device. To get it again, use Settings › Practice books › Add back.`, 9000);
     // A new Safari tab gets its scores from Google Drive: wait for the first sync.
-    if (!waited && syncAccount() && !syncedSinceBoot) waitForSync(link);
+    else if (!waited && syncAccount() && !syncedSinceBoot) waitForSync(link);
     else toast(missingScore(link.score, waited), 9000);
     return;
   }
-  const place = link.page ? { page: link.page } : link.piece ? { piece: link.piece } : null;
+  const place = link.page ? { page: link.page, book: !!file.book } : link.piece ? { piece: link.piece } : null;
   history.replaceState(null, '', `#/file/${encodeURIComponent(file.id)}`);
   if (viewerActive && viewer.key === file.id) {
     goToPlace(place);
@@ -110,6 +126,29 @@ async function openLink(link, waited = null) {
   }
   if (viewerActive) showLibrary();
   await showViewer(file.id, place);
+}
+
+// Shows the library while the practice books site is asked for a link's
+// score, or for a newer version that has its page, then tries the link again.
+// here: an older version can open if that takes too long.
+function waitForBook(link, here) {
+  history.replaceState(null, '', '#/');
+  showLibrary();
+  toast(here ? `Getting the newest “${link.score}”…` : `Looking for “${link.score}”…`, 0);
+  const wait = { timer: 0 };
+  wait.stop = () => {
+    clearTimeout(wait.timer);
+    if (linkWait === wait) linkWait = null;
+    hideToast();
+  };
+  const finish = () => {
+    if (linkWait !== wait) return;
+    wait.stop();
+    openLink(link, null, true);
+  };
+  linkWait = wait;
+  wait.timer = setTimeout(finish, here ? BOOK_WAIT_MS : LINK_WAIT_MS);
+  books.check({ force: true }).then(finish);
 }
 
 function missingScore(name, waited) {
@@ -140,7 +179,7 @@ function waitForSync(link) {
     linkWait = null;
     setTimeout(() => {
       wait.stop();
-      openLink(link, why);
+      openLink(link, why, true);
     }, 0);
   };
   linkWait = wait;
@@ -164,6 +203,7 @@ function goToPlace(place) {
   if (place.page) {
     const i = viewer.pages.findIndex((p) => p.num === place.page);
     if (i >= 0) viewer.goTo(i, 0);
+    else if (place.book) toast(`Page ${place.page} isn’t here yet: this copy has ${viewer.pages.length} pages.${navigator.onLine === false ? ' Open the link again when you’re online.' : ''}`, 6000);
     else toast(`This score has no page ${place.page}: it has ${viewer.pages.length}.`, 4000);
     return;
   }
@@ -267,6 +307,7 @@ function resumeLastView() {
 
 function showLibrary() {
   watchViewing(null);
+  showingId = null;
   if (viewerActive) {
     notesUi.close();
     indexUi.reset();
@@ -283,11 +324,13 @@ function showLibrary() {
   rememberView();
   library.shown();
   if (sync) sync.libraryShown();
+  if (!importing) books.closed(); // a new version of the score may have waited
 }
 
 // place: where to go once it's open, from a link ({ page } or { piece });
 // otherwise it opens where it was left.
 async function showViewer(fileId, place = null) {
+  showingId = fileId; // before its first read, so its PDF can't change under it
   const meta = await getFile(fileId);
   if (!meta) {
     toast('That score is no longer in your library.');
@@ -444,7 +487,13 @@ function setupViewerControls() {
   };
   viewer.addEventListener('drawn', drawn);
   viewer.addEventListener('error', drawn); // a page failed, but the app stayed up
-  viewer.addEventListener('damaged', () => {
+  viewer.addEventListener('damaged', async (e) => {
+    const meta = await getFile(e.detail);
+    if (meta && meta.book) {
+      books.damaged(meta.book);
+      toast('This score’s PDF on this device is damaged. Close the score and it will be downloaded again.', 8000);
+      return;
+    }
     toast(syncAccount()
       ? 'This score’s PDF on this device is damaged. Close the score and Google Drive sync will download it again.'
       : 'This score’s PDF on this device is damaged. Delete it and add the PDF again.', 8000);
@@ -699,7 +748,27 @@ async function aroundImport(fn, { replace = false } = {}) {
     return await fn();
   } finally {
     importing = false;
+    books.check({ force: true }); // the backup may hold an older version of one
   }
+}
+
+// ---------- Practice books ----------
+
+// Storing one rewrites the library: a sync under way pauses first (or, stuck
+// on the network, is left to its own safeguards), and carries on after.
+async function aroundBook(fn) {
+  storingBook = true;
+  try {
+    await Promise.race([sync.settle(), new Promise((r) => setTimeout(r, SETTLE_MS))]);
+    return await fn();
+  } finally {
+    storingBook = false;
+    if (!viewerActive) sync.libraryShown();
+  }
+}
+
+function checkBooks() {
+  if (!importing) books.check();
 }
 
 // ---------- Google sign-in ----------
@@ -750,7 +819,7 @@ async function main() {
   });
   const inLibrary = () => !viewerActive && !location.hash.startsWith('#/file/');
   sync = initSync({
-    canSync: () => inLibrary() && !importing,
+    canSync: () => inLibrary() && !importing && !storingBook,
     // Going to Google and back reloads the page: only with the library
     // showing, no dialog (or Settings) open and nothing under way.
     canReload: () => inLibrary() && !document.hidden && !document.querySelector('dialog[open]') && !isBusy(),
@@ -758,6 +827,15 @@ async function main() {
     confirmSwitch: confirmAccountSwitch,
   });
   initSyncUi(sync);
+  books = initBooks({
+    site: bookSite(),
+    local: booksLocal,
+    online: () => navigator.onLine !== false,
+    isOpen: (id) => showingId === id,
+    canStore: () => !importing,
+    aroundStore: aroundBook,
+  });
+  initBooksUi(books);
   sync.onStatus((st) => { if (st.lastSync > BOOT_AT) syncedSinceBoot = true; });
   $('#lib-settings').addEventListener('click', () => settingsUi.open());
 
@@ -769,6 +847,7 @@ async function main() {
     go('#/');
   });
 
+  let booted = false;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       viewer.flushPosition();
@@ -781,6 +860,7 @@ async function main() {
       }
     } else {
       requestWakeLock();
+      if (booted) checkBooks();
       if (hiddenViewing && viewerActive) watchViewing(hiddenViewing);
       hiddenViewing = null;
     }
@@ -789,17 +869,18 @@ async function main() {
   window.addEventListener('pagehide', () => viewer.flushPosition());
 
   // The rest of starting up, once (it may wait for a trip to Google).
-  let booted = false;
   async function finishBoot(result) {
     if (booted) return;
     booted = true;
     $('#boot-note').hidden = true;
     await route();
     if (crashed) {
-      const name = ((await getFile(crashed.id).catch(() => null)) || {}).name;
+      const meta = (await getFile(crashed.id).catch(() => null)) || {};
+      const name = meta.name;
       const which = name ? `“${name}”` : 'A score';
       let more;
       if (crashed.drawn) more = 'It may be too big for this iPad’s memory.';
+      else if (meta.book) more = 'A fresh copy of it will be downloaded.';
       else if (syncAccount()) more = 'Google Drive sync will download a fresh copy of it.';
       else more = 'If it happens again, delete it and add the PDF again.';
       toast(`${which} closed the app, so Music Stand started in the library. ${more}`, 10000);
@@ -807,6 +888,8 @@ async function main() {
     sync.started(result);
     setupServiceWorker();
     requestPersistence();
+    checkBooks();
+    window.addEventListener('online', checkBooks);
   }
 
   window.addEventListener('hashchange', async () => {

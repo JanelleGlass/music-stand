@@ -3,24 +3,27 @@
 import { mergePage, pageIsEmpty, mergeFolder, restampFolder, restampMarks } from './notes-merge.js';
 
 // Finds the file on this device that a backup's file is a copy of: first by
-// id (it was copied here before), then by content hash (the same PDF was
-// added on both devices). Files added as the import goes count too, so
+// id (it was copied here before), then as the same practice book (whatever
+// its version), then by content hash (the same PDF was added on both devices). Files added as the import goes count too, so
 // duplicates inside one backup collapse into a single score.
 export class FileMatcher {
   constructor(files = []) {
     this.ids = new Set();
     this.hashes = new Map();
+    this.books = new Map();
     for (const f of files) this.add(f);
   }
 
   add(meta) {
     this.ids.add(meta.id);
+    if (meta.book && !this.books.has(meta.book)) this.books.set(meta.book, meta.id);
     if (meta.hash && !this.hashes.has(meta.hash)) this.hashes.set(meta.hash, meta.id);
   }
 
   // The id of the matching file here, or null if the file is new.
   match(meta) {
     if (this.ids.has(meta.id)) return meta.id;
+    if (meta.book && this.books.has(meta.book)) return this.books.get(meta.book);
     return (meta.hash && this.hashes.get(meta.hash)) || null;
   }
 }

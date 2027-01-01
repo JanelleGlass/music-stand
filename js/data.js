@@ -130,9 +130,12 @@ function cleanName(filename) {
 // library as it is by then. fields: id, name, hash, addedAt. Options:
 //   replace  new content for the score fields.id, keeping its name and
 //            reading details; nothing is stored if it was deleted meanwhile
-// Resolves to { meta, existing }. meta is null when nothing was stored;
-// existing is then the id of a score that already has this PDF, if any.
-export async function storePdf(buf, fields, { onProgress, replace = false } = {}) {
+//   allow    allow(current) is asked at that last moment; false stores nothing
+//            (current: the score being replaced, or undefined)
+// Resolves to { meta, existing, refused }. meta is null when nothing was
+// stored; existing is then the id of a score that already has this PDF, if
+// any, and refused says allow() said no.
+export async function storePdf(buf, fields, { onProgress, replace = false, allow = () => true } = {}) {
   // Always a fresh Blob made from the bytes: iOS can discard the temp file
   // behind a picked File, and a Blob made from Blobs that came out of
   // IndexedDB (a download's pieces) can stop being readable once those are
@@ -144,11 +147,15 @@ export async function storePdf(buf, fields, { onProgress, replace = false } = {}
     const pageSizes = await readPageSizes(pdf, onProgress);
     const thumb = await renderThumb(pdf).catch(() => null);
     const read = { size: blob.size, pageCount: pdf.numPages, pageSizes };
-    const out = { meta: null, existing: null };
+    const out = { meta: null, existing: null, refused: false };
     await db.transact(['files', 'blobs', 'thumbs'], (s) => {
       const req = s.files.getAll();
       req.onsuccess = () => {
         const current = req.result.find((f) => f.id === fields.id);
+        if (!allow(current)) {
+          out.refused = true;
+          return;
+        }
         if (replace) {
           if (!current) return;
           out.meta = { ...current, hash: fields.hash, ...read };
@@ -189,32 +196,34 @@ export async function addPdf(file, onProgress) {
 }
 
 export async function renameFile(id, name) {
-  const meta = await getFile(id);
-  if (!meta || !name.trim() || name.trim() === meta.name) return;
-  meta.name = name.trim();
-  await db.put('files', meta);
-  edited();
+  const clean = name.trim();
+  if (!clean) return;
+  if (await db.update('files', id, (m) => (m && m.name !== clean ? { ...m, name: clean } : undefined))) edited();
 }
 
 export async function touchFile(id) {
-  const meta = await getFile(id);
-  if (!meta) return;
-  meta.openedAt = Date.now();
-  await db.put('files', meta);
+  await db.update('files', id, (m) => (m ? { ...m, openedAt: Date.now() } : undefined));
 }
 
 // Deletes a score the person chose to delete. With Google Drive sync on, the
-// note left behind tells sync to delete it everywhere.
+// note left behind tells sync to delete it everywhere. A practice book
+// (js/books.js) is deleted on this device only, and isn't added again until
+// the person asks for it in Settings.
 export async function deleteFile(id) {
   const meta = await getFile(id);
+  if (meta && meta.book) {
+    await removeFile(id, null, meta);
+    edited();
+    return;
+  }
   await removeFile(id, syncAccount() ? { hash: (meta && meta.hash) || null, at: Date.now() } : null);
   edited();
 }
 
 // Deletes a score's PDF, thumbnail, reading place and notes, and takes it out
 // of its folders. tomb: the sync note to leave, or null when sync itself is
-// deleting it.
-export async function removeFile(id, tomb = null) {
+// deleting it. book: the score, when it is a practice book being deleted.
+export async function removeFile(id, tomb = null, book = null) {
   const notes = await db.getAllByIndex('annotations', 'fileId', id);
   await db.transact(['files', 'blobs', 'thumbs', 'positions', 'annotations', 'lists', 'kv'], (s) => {
     s.files.delete(id);
@@ -230,6 +239,11 @@ export async function removeFile(id, tomb = null) {
       }
     };
     if (tomb) s.kv.put(tomb, `sync:tomb:${id}`);
+    if (book) {
+      const key = `book:${book.book}`;
+      const rec = s.kv.get(key);
+      rec.onsuccess = () => s.kv.put({ ...(rec.result || { id: book.book, name: book.name, listed: true, scoreIds: [id], hashes: [book.hash], driveIds: [] }), deleted: true }, key);
+    }
     // What its pages say, and the numbers on them (js/ocr.js).
     s.kv.delete(IDBKeyRange.bound(`ocr:${id}:`, `ocr:${id}:\uffff`));
     s.kv.delete(IDBKeyRange.bound(`nums:${id}:`, `nums:${id}:\uffff`));
@@ -253,7 +267,8 @@ export async function checkDamaged(id) {
   return true;
 }
 
-// Google Drive sync fetches a fresh copy of the score's PDF.
+// Google Drive sync (or the practice books site) fetches a fresh copy of the
+// score's PDF.
 export async function markDamaged(id) {
   const wrote = await db.update('files', id, (m) => (m && !m.damaged ? { ...m, damaged: true } : undefined));
   if (wrote) libraryEdited();

@@ -1,6 +1,6 @@
 // Offline support. Bump VERSION whenever you change any app file, so iPads
 // pick up the new version (the app then shows an "Update now" banner).
-const VERSION = '1.17.0';
+const VERSION = '1.18.0';
 const CORE_CACHE = `ms-core-${VERSION}`;
 // Third-party libraries change only when their files are replaced; bump LIB
 // then. Kept separate so app updates don't re-download ~15 MB of models.
@@ -14,6 +14,9 @@ const CORE = [
   'js/adjust-ui.js',
   'js/app.js',
   'js/backup.js',
+  'js/books.js',
+  'js/books-local.js',
+  'js/books-ui.js',
   'js/close-up.js',
   'js/colors.js',
   'js/data.js',
@@ -119,6 +122,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // The practice books site is on the same origin but isn't part of the app:
+  // always straight from the network (js/books.js).
+  if (!url.href.startsWith(self.registration.scope)) return;
 
   // Other pages (privacy.html) are their own documents, not the app.
   const appPage = url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');

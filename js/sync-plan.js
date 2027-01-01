@@ -14,6 +14,12 @@
 // Names: each link remembers the name both sides agreed on last time. A
 // side that differs from it was renamed; if both were (or there is nothing to
 // compare with yet), the name in Drive wins.
+//
+// Practice books (js/books.js) keep their own PDFs up to date, so their PDFs
+// take no part in sync: a book here is never uploaded, replaced or deleted,
+// and a copy of it in Drive (from before it became a practice book) is left
+// exactly as it is, neither downloaded nor trashed.
+import { sameName } from './links.js';
 
 export const FOLDER_NAME = 'Music Stand';
 export const FOLDER_MIME = 'application/vnd.google-apps.folder';
@@ -53,7 +59,8 @@ export function pickFolder(listing) {
   return best;
 }
 
-// local: [{ id, name, hash, damaged? }] (damaged: the PDF here can't be read,
+// local: [{ id, name, hash, book?, damaged? }] (book: the id of the practice
+//   book it is; damaged: the PDF here can't be read,
 //   so Drive's copy is fetched again)
 // links: Map scoreId → { driveId, name }: the Drive file each score was last
 //   synced with, and the name both sides had then (null: don't know).
@@ -63,6 +70,7 @@ export function pickFolder(listing) {
 // recent: Drive ids this device trashed in the last few minutes (Drive's
 //   listing can lag behind and still show them).
 // listing: every file the app can see in Drive, trashed ones included.
+// books: the records of the practice books this device has or had.
 //
 // Returns:
 //   tombs        [{ id, targets }]: Drive ids to trash for each delete made here
@@ -88,9 +96,10 @@ export function pickFolder(listing) {
 //   upload       score ids not in Drive yet
 //   download     Drive ids of scores this device doesn't have
 //   dropLinks    links of scores no longer here
+//   bookHashes   Map hash → book id: PDFs in Drive that are old copies of books
 //   skipped      [{ id, why }] scores left alone this time
-export function planSync({ local, links, tombs, listing, uploads = new Map(), recent = new Set() }) {
-  const plan = { tombs: [], trash: [], moves: [], spareFolders: [], matches: [], replace: [], deleteLocal: [], upload: [], download: [], dropLinks: [], skipped: [] };
+export function planSync({ local, links, tombs, listing, uploads = new Map(), recent = new Set(), books = [] }) {
+  const plan = { tombs: [], trash: [], moves: [], spareFolders: [], matches: [], replace: [], deleteLocal: [], upload: [], download: [], dropLinks: [], skipped: [], bookHashes: new Map() };
   const scores = listing.filter((r) => kindOf(r) === 'score');
   // Music Stand folders, including retired spares (see spareFolders).
   const folders = new Map(listing.filter((r) => kindOf(r) === 'folder' || kindOf(r) === 'retired').map((r) => [r.id, r]));
@@ -120,8 +129,29 @@ export function planSync({ local, links, tombs, listing, uploads = new Map(), re
     plan.tombs.push({ id, targets });
   }
 
+  // Old copies of practice books, unless an ordinary score here goes with them.
+  const ordinary = local.filter((s) => !s.book);
+  const ordinaryIds = new Set(ordinary.map((s) => s.id));
+  const ordinaryHashes = new Set(ordinary.map((s) => s.hash).filter(Boolean));
+  const linkedIds = new Set(ordinary.map((s) => links.get(s.id) && links.get(s.id).driveId).filter(Boolean));
+  const bookOf = (r) => {
+    const h = hashOf(r);
+    const id = scoreIdOf(r);
+    if (linkedIds.has(r.id) || ordinaryIds.has(id) || (h && ordinaryHashes.has(h))) return null;
+    const here = local.find((s) => s.book && (s.id === id || (h && s.hash === h)));
+    if (here) return here.book;
+    const b = books.find((x) => (x.driveIds || []).includes(r.id) || (id && (x.scoreIds || []).includes(id)) || (h && (x.hashes || []).includes(h)) || sameName(scoreName(r.name), x.name));
+    return b ? b.id : null;
+  };
+
   // One survivor per PDF content; the other copies are duplicates.
-  const keep = live.filter((r) => !gone.has(r.id));
+  const keep = [];
+  for (const r of live) {
+    if (gone.has(r.id)) continue;
+    const book = bookOf(r);
+    if (!book) keep.push(r);
+    else if (hashOf(r)) plan.bookHashes.set(hashOf(r), book);
+  }
   const byHash = new Map();
   for (const r of keep) {
     const h = hashOf(r);
@@ -152,7 +182,7 @@ export function planSync({ local, links, tombs, listing, uploads = new Map(), re
 
   // Scores here. The one Drive knows by this id claims its file first; a
   // second copy of the same PDF here is left alone.
-  const order = [...local].sort((a, b) => Number(!byScoreId.has(a.id)) - Number(!byScoreId.has(b.id)));
+  const order = [...ordinary].sort((a, b) => Number(!byScoreId.has(a.id)) - Number(!byScoreId.has(b.id)));
   const claimed = new Set();
   for (const s of order) {
     const link = links.get(s.id);

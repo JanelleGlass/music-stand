@@ -12,11 +12,12 @@
 //   sync:data              { driveId, md5, fp }  the markings-and-folders file at the last sync (js/sync-data.js)
 //   sync:restore           { hashes, at }     a backup was restored with Replace: its markings win once
 import * as db from './db.js';
-import { listFiles, getFileBlob, storePdf, removeFile, sha256, notifyLibraryChange, storageEstimate } from './data.js';
+import { listFiles, getFile, getFileBlob, storePdf, removeFile, sha256, notifyLibraryChange, storageEstimate } from './data.js';
 import { mergePage, pageIsEmpty, mergeFolder } from './notes-merge.js';
+import { bookRecords } from './books-local.js';
 
 async function records() {
-  const out = { links: new Map(), tombs: new Map(), uploads: new Map(), trashed: new Map(), state: {}, data: {}, restore: null };
+  const out = { links: new Map(), tombs: new Map(), uploads: new Map(), trashed: new Map(), state: {}, data: {}, restore: null, books: await bookRecords() };
   for (const [key, value] of await db.getAllWithPrefix('kv', 'sync:')) {
     const [, kind, id] = key.match(/^sync:([a-z]+):?(.*)$/) || [];
     if (kind === 'link') out.links.set(id, value);
@@ -43,7 +44,7 @@ async function scores() {
   for (const f of await listFiles()) {
     if (!stored.has(f.id)) continue;
     if (f.damaged && f.hash) {
-      out.push({ id: f.id, name: f.name, hash: f.hash, addedAt: f.addedAt, damaged: true });
+      out.push({ id: f.id, name: f.name, hash: f.hash, addedAt: f.addedAt, damaged: true, book: f.book });
       continue;
     }
     if (!f.hash) {
@@ -52,7 +53,7 @@ async function scores() {
       if (hash) await db.update('files', f.id, (m) => (m && !m.hash ? { ...m, hash } : undefined));
       f.hash = hash || null;
     }
-    out.push({ id: f.id, name: f.name, hash: f.hash, addedAt: f.addedAt });
+    out.push({ id: f.id, name: f.name, hash: f.hash, addedAt: f.addedAt, book: f.book });
   }
   return out;
 }
@@ -80,9 +81,10 @@ export const localStore = {
   },
 
   // A new version of a score's PDF from Drive (or a fresh copy of one whose
-  // PDF here can't be read): same id, name and reading place.
+  // PDF here can't be read): same id, name and reading place. Never into a
+  // practice book, whose PDF comes from its own site (js/books.js).
   async replaceContent(id, blob, buf, hash) {
-    const { meta } = await storePdf(buf, { id, hash }, { replace: true });
+    const { meta } = await storePdf(buf, { id, hash }, { replace: true, allow: (f) => !(f && f.book) });
     if (meta) notifyLibraryChange();
     return meta ? id : null;
   },
@@ -124,6 +126,8 @@ export const localStore = {
   },
 
   async deleteScore(id) {
+    const meta = await getFile(id);
+    if (meta && meta.book) return;
     await removeFile(id);
     notifyLibraryChange();
   },

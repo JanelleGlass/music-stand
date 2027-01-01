@@ -240,6 +240,48 @@ Google Drive in Safari's copy of Music Stand too (Settings › Google Drive),
 and give it time for its first sync. Markings and notes you make in either
 copy then reach the other through Drive.
 
+## Practice books
+
+Practice books are PDFs that keep themselves up to date: scales and
+sight-reading lines that are revised every week. They come from one fixed
+address, `https://janelleglass.github.io/practice-books/`, and never from an
+address in a link.
+
+- When Music Stand opens, or you come back to it, it looks for new versions
+  (at most every 15 minutes, and only online). A new book is added to the
+  library; a changed one takes the place of the old version, with your
+  markings, typed notes, Index, zoom, favorite and folders still on it. New
+  pages are only ever added at the end, so everything stays on its page.
+- The old version stays, also offline, until the new one is completely
+  saved. A book that's open is updated when you close it.
+- If a score with the book's name is already in the library, that score
+  becomes the practice book.
+- A link to a book that isn't here yet, or to a page past the end of the copy
+  here, gets the newest version first, then opens the page. Links use the
+  book's original name, even if you rename it here.
+- Practice books say **updates itself** in the library. Settings › **Practice
+  books** shows when each was last updated, and has **Check now**.
+- Deleting one removes it from that device only, and it stays deleted there
+  until you tap **Add back** in Settings. A book taken off the site stays in
+  the library and is no longer updated.
+- With Google Drive sync, the markings, Index, zoom and folders of a practice
+  book sync as usual, also between devices that have different versions of it.
+  Its PDF and its name don't: each device gets the PDF from the site. If a
+  book was in Drive before it became a practice book, that old PDF stays in
+  the Music Stand folder, unused.
+
+The site is its own public repository, `practice-books`, with `books.json` and
+the PDFs. Only generated scales and sight reading go there. For each book,
+`books.json` has:
+
+```json
+{ "books": [ { "id": "my-scale-book", "name": "My Scale Book", "file": "my-scale-book.pdf", "sha256": "<of the PDF>", "pages": 36, "updated": "2027-01-03" } ] }
+```
+
+An `id` never changes: markings are kept by it. `file` is a plain name (letters,
+numbers, `-` and `_`) ending in `.pdf`. A PDF that doesn't match its `sha256` is
+ignored.
+
 ## Adjusting pages: crop, turn and straighten
 
 The **crop button** in a score's top bar opens *Adjust pages* for the page
@@ -501,6 +543,8 @@ If you replace anything in `vendor/`, also bump `LIB_CACHE` in `sw.js`.
 ```
 index.html, css/app.css      UI
 js/app.js                    startup, routing (and links to a page or piece), wink → page turn, keys, wake lock
+js/books.js                  practice books: reading books.json, bringing each book up to date (unit tested with fakes)
+js/books-local.js, js/books-ui.js  practice books in IndexedDB, and in Settings
 js/links.js                  links: reading them, finding the score and the piece, making them (unit tested)
 js/viewer.js                 PDF viewer: scrolling or one page at a time (lazy rendering, animated turns, swipes)
 js/paging.js                 one page at a time: page fitting, swipes, how far a page has turned (unit tested)

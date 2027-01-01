@@ -69,7 +69,7 @@ export function initSync({ canSync, canReload, canLeave, confirmSwitch }) {
   // changed since the last sync count as changes.
   Promise.all([localStore.records(), listFiles()]).then(async ([r, files]) => {
     lastSync = r.state.lastSync || 0;
-    if (connected()) edited = edited || r.tombs.size > 0 || files.some((f) => !r.links.has(f.id)) || (await dataPending(localStore));
+    if (connected()) edited = edited || r.tombs.size > 0 || files.some((f) => !f.book && !r.links.has(f.id)) || (await dataPending(localStore));
     emit();
   }).catch(() => {});
   document.addEventListener('pointerdown', () => { lastTouch = Date.now(); }, true);

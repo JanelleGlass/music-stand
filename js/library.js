@@ -5,6 +5,7 @@ import { listFiles, addPdf, renameFile, deleteFile, getThumb, ensureThumb, onLib
 import { getFolders, scoresIn, createFolder, renameFolder, deleteFolder, setMember, setMembers, FAVORITES } from './lists.js';
 import { describePdfError } from './pdfdoc.js';
 import { syncAccount } from './gdrive-auth.js';
+import { bookRecords } from './books-local.js';
 import { $, esc, icon, formatBytes, toast, confirmDialog, promptDialog, actionSheet, openModal, whileBusy } from './ui.js';
 
 const TAB_KEY = 'ms:tab';
@@ -36,6 +37,7 @@ export function initLibrary({ onOpen }) {
   const thumbUrls = new Map();
   let files = [];
   let folders = [];
+  let updating = new Set(); // ids of the practice books that keep themselves up to date
   let tab = stored(TAB_KEY, ALL);
   // Un-starred in the Favorites tab: kept in view, in its place, until the
   // tab changes or a score is opened, so a mistaken tap is easy to put right.
@@ -46,7 +48,9 @@ export function initLibrary({ onOpen }) {
 
   async function refresh() {
     const before = new Map(files.map((f) => [f.id, f.hash]));
-    [files, folders] = await Promise.all([listFiles(), getFolders()]);
+    let records;
+    [files, folders, records] = await Promise.all([listFiles(), getFolders(), bookRecords()]);
+    updating = new Set(records.filter((r) => r.listed !== false).map((r) => r.id));
     // A new version of a PDF (from Google Drive) needs a new thumbnail.
     for (const f of files) {
       if (before.has(f.id) && before.get(f.id) !== f.hash && thumbUrls.has(f.id)) {
@@ -156,7 +160,7 @@ export function initLibrary({ onOpen }) {
           <div class="thumb">${thumbUrls.has(f.id) ? `<img alt="" src="${thumbUrls.get(f.id)}">` : icon('file')}</div>
           <div class="card-text">
             <div class="card-title">${esc(f.name)}</div>
-            <div class="card-meta">${plural(f.pageCount, 'page', 'pages')} · ${formatBytes(f.size)}</div>
+            <div class="card-meta">${plural(f.pageCount, 'page', 'pages')} · ${formatBytes(f.size)}${f.book && updating.has(f.book) ? ' · updates itself' : ''}</div>
           </div>
         </button>
         <button class="card-star icon-btn" aria-pressed="${fav.has(f.id)}" aria-label="${fav.has(f.id) ? 'Remove from' : 'Add to'} Favorites">${icon('star')}</button>
@@ -403,12 +407,15 @@ export function initLibrary({ onOpen }) {
     const places = [starred ? 'Favorites' : '', inFolders ? (inFolders === 1 ? 'its folder' : `${inFolders} folders`) : ''].filter(Boolean).join(' and ');
     // With sync, Drive keeps markings and folder places by the PDF, so they
     // come back with it (restored from the Drive trash, or added again).
+    const book = !!meta.book;
     const extra = syncAccount()
-      ? (marked || places ? 'Its markings and folder places stay in Google Drive and come back if this PDF is added again.' : '')
+      ? (marked || places ? 'Its markings and folder places stay in Google Drive and come back if ' + (book ? 'it’s added back.' : 'this PDF is added again.') : '')
       : [marked ? 'Your markings on it are deleted too.' : '', places ? `It’s also taken out of ${places}.` : ''].filter(Boolean).join(' ');
     const ok = await confirmDialog({
       title: `Delete “${meta.name}” from your library?`,
-      message: (syncAccount()
+      message: (book
+        ? 'It’s a practice book, so it’s removed from this device only. To get it again, use Settings › Practice books › Add back.'
+        : syncAccount()
         ? 'It’s removed from this iPad and your other devices. Google Drive keeps the PDF in its trash for 30 days.'
         : 'The PDF and its reading position are removed from this iPad. This cannot be undone unless you have a backup.') +
         (extra ? ` ${extra}` : ''),

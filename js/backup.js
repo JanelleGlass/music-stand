@@ -3,6 +3,7 @@
 import * as db from './db.js';
 import { ZipWriter, ZipReader } from './zip.js';
 import { getSettings, replaceSettings, libraryEdited, sha256 } from './data.js';
+import { scoreKey } from './sync-data.js';
 import { planFiles, summarise, recordsToWrite, restoredSettings } from './merge.js';
 
 const FORMAT = 1;
@@ -147,7 +148,7 @@ export async function importBackup({ zip, manifest }, { replace }, onProgress = 
   // Restored markings win once over erasures made since (see sync-data.js).
   let restore = null;
   if (replace && writes.annotations.length) {
-    const hashOf = new Map((await db.getAll('files')).map((f) => [f.id, f.hash]));
+    const hashOf = new Map((await db.getAll('files')).map((f) => [f.id, scoreKey(f)]));
     const hashes = [...new Set(writes.annotations.map((r) => hashOf.get(r.fileId)).filter(Boolean))];
     if (hashes.length) restore = { hashes, at: now };
   }
